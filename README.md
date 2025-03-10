@@ -1,8 +1,8 @@
 # OxaPay Python Client
 
 [![PyPI version](https://badge.fury.io/py/oxapay.svg)](https://badge.fury.io/py/oxapay)
-[![Python Version](https://img.shields.io/pypi/pyversions/oxapay.svg)](https://pypi.org/project/oxapay/)
-[![License](https://img.shields.io/github/license/yourusername/oxapay-python.svg)](https://github.com/yourusername/oxapay-python/blob/main/LICENSE)
+[![Python Version](https://img.shields.io/pypi/v/oxapay)](https://pypi.org/project/oxapay/)
+[![License](https://img.shields.io/pypi/l/oxapay)](https://codeberg.org/TheKaram/PyOxapay/src/branch/main/LICENSE)
 
 A fully-typed Python client for interacting with the [OxaPay](https://oxapay.com/) cryptocurrency payment gateway. This client provides both asynchronous and synchronous interfaces, comprehensive model typing, and webhook handling integration.
 
