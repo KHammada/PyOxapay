@@ -327,7 +327,6 @@ class WebhookRouter:
 
         try:
             data = json.loads(body)
-            print(data)
             event_type = data.get("type")
 
             # Determine API key and event model based on event type
@@ -360,13 +359,11 @@ class WebhookRouter:
             return {"status": "ok"}  # noqa: TRY300
         except json.JSONDecodeError as err:
             # Print error
-            print(err)
             raise HTTPException(
                 status_code=400,
                 detail="Invalid JSON payload",
             ) from err
-        except HTTPException as err:
-            print(err)
+        except HTTPException:
             # Re-raise HTTPExceptions without modification
             raise
         except Exception as e:
