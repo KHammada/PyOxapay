@@ -1,6 +1,6 @@
 [project]
 name = "oxapay"
-version = "0.1.0"
+version = "0.1.1"
 description = "A fully-typed asynchronous Python client for interacting with the OxaPay cryptocurrency payment gateway."
 readme = "README.md"
 authors = [{ name = "Karam", email = "karam.47w6v@aleeas.com" }]
@@ -38,9 +38,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [dependency-groups]
-dev = [
-    "ipython>=8.34.0",
-]
+dev = ["ipython>=8.34.0"]
 webhook = ["fastapi>=0.115.11", "uvicorn[standard]>=0.34.0"]
 
 [tool.ruff]
