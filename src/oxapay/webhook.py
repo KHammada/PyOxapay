@@ -28,26 +28,17 @@ class WebhookEvent(BaseModel):
 class PaymentWebhookEvent(WebhookEvent):
     """Model for payment webhook events."""
 
-    amount: str
+    amount: float
     currency: str
-    fee_paid_by_payer: Annotated[
-        int | float,
-        Field(validation_alias="feePaidByPayer"),
-    ]
-    under_paid_cover: Annotated[
-        int | float,
-        Field(validation_alias="underPaidCover"),
-    ]
+    fee_paid_by_payer: Annotated[bool, Field(validation_alias="feePaidByPayer")]
+    under_paid_cover: Annotated[bool, Field(validation_alias="underPaidCover")]
     email: Annotated[str | None, Field(None, validation_alias="email")]
     order_id: Annotated[str | None, Field(None, validation_alias="orderId")]
     description: Annotated[str | None, Field(None)]
     date: datetime
     pay_date: Annotated[datetime | None, Field(None, validation_alias="payDate")]
     address: Annotated[str | None, Field(None)]
-    sender_address: Annotated[
-        str | None,
-        Field(None, validation_alias="senderAddress"),
-    ]
+    sender_address: Annotated[str | None, Field(None, validation_alias="senderAddress")]
     tx_id: Annotated[str | None, Field(None, validation_alias="txID")]
     price: Annotated[str | None, Field(None)]
     pay_amount: Annotated[str | None, Field(None, validation_alias="payAmount")]
@@ -63,12 +54,15 @@ class PayoutWebhookEvent(WebhookEvent):
 
     tx_id: Annotated[str | None, Field(None, validation_alias="txID")]
     address: str
-    amount: str
+    amount: float
     currency: str
-    price: Annotated[str | None, Field(None)]
+    price: Annotated[float | None, Field(None)]
     network: str
     date: datetime
     description: Annotated[str | None, Field(None)]
+
+    class Config:  # noqa: D106
+        json_encoders = {datetime: lambda dt: dt.isoformat()}  # noqa: RUF012
 
 
 WebhookEventType = PaymentWebhookEvent | PayoutWebhookEvent
