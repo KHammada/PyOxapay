@@ -7,7 +7,7 @@ from .client import OxaPayClient
 from .exceptions import OxaPayError, OxaPayValidationError
 from .models import *  # noqa: F403
 
-__version__ = "0.1.0"
+__version__ = "0.2.1"
 __all__ = [
     "OxaPayClient",
     "OxaPayError",
