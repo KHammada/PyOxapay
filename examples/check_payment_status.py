@@ -15,15 +15,15 @@ async def check_payment_status(track_id: str) -> None:
             payment = await client.get_payment_info(track_id)
 
             print(f"Payment {track_id} information:")
-            print(f"Status: {payment.status}")
-            print(f"Amount: {payment.amount} {payment.currency}")
+            print(f"Status: {payment.data.status}")
+            print(f"Amount: {payment.data.amount} {payment.data.currency}")
 
-            if payment.status == "Paid":
-                print(f"Payment completed at: {payment.pay_date}")
-                print(f"Transaction ID: {payment.tx_id}")
-            elif payment.status == "Expired":
+            if payment.data.status == "Paid":
+                print(f"Payment completed at: {payment.data.pay_date}")
+                print(f"Transaction ID: {payment.data.tx_id}")
+            elif payment.data.status == "Expired":
                 print("Payment has expired")
-            elif payment.status in ["New", "Waiting", "Confirming"]:
+            elif payment.data.status in ["New", "Waiting", "Confirming"]:
                 print("Payment is still in progress")
 
         except OxaPayError as e:

@@ -1,8 +1,7 @@
 import uvicorn
 from fastapi import FastAPI
 
-from oxapay.models import PaymentWebhookEvent
-from oxapay.webhook import WebhookRouter
+from oxapay.webhook import PaymentWebhookEvent, WebhookRouter
 
 # Create FastAPI app
 app = FastAPI(title="OxaPay Webhook Example")
@@ -21,7 +20,7 @@ webhook = WebhookRouter(
 async def handle_payment_waiting(event: PaymentWebhookEvent) -> None:
     """Handle payments that are waiting for confirmation."""
     print(f"Payment {event.track_id} is waiting for confirmation")
-    print(f"Amount: {event.amount} {event.currency}")
+    print(f"Amount: {event.price} {event.currency}")
     print(f"Customer email: {event.email}")
     # Update order status in your system
 
@@ -38,7 +37,7 @@ async def handle_payment_confirming(event: PaymentWebhookEvent) -> None:
 async def handle_payment_paid(event: PaymentWebhookEvent) -> None:
     """Handle completed payments."""
     print(f"Payment {event.track_id} has been completed!")
-    print(f"Amount: {event.amount} {event.currency}")
+    print(f"Amount: {event.price} {event.currency}")
     print(f"Paid with: {event.pay_amount} {event.pay_currency}")
 
     # Here you would typically:
@@ -62,9 +61,9 @@ def handle_payment_expired(event: PaymentWebhookEvent) -> None:
 
 @webhook.on_payment_failed
 def handle_payment_failed(event: PaymentWebhookEvent) -> None:
-    """Handle failed payments."""
-    print(f"Payment {event.track_id} has failed")
-    print("Reason: Payment processing failed")
+    """Handle failed payments (Rejected in v1)."""
+    print(f"Payment {event.track_id} has failed/rejected")
+    print("Reason: Payment processing rejected")
     # Update order status and possibly notify customer
 
 

@@ -26,8 +26,8 @@ async def create_invoice() -> None:
         # Send the request
         try:
             response = await client.create_invoice(request)
-            print(f"Payment Link: {response.pay_link}")
-            print(f"Track ID: {response.track_id}")
+            print(f"Payment Link: {response.data.payment_url}")
+            print(f"Track ID: {response.data.track_id}")
 
             # You would typically store the track_id in your database
             # to associate it with the customer's order
