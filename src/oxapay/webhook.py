@@ -7,9 +7,9 @@ import logging
 from collections.abc import Callable
 from collections.abc import Callable as CallableType
 from datetime import datetime
-from typing import Annotated, Any, TypeVar
+from typing import Any, TypeVar
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 T = TypeVar("T", bound=BaseModel)
@@ -21,29 +21,58 @@ class WebhookEvent(BaseModel):
     """Base model for webhook events."""
 
     status: str
-    track_id: Annotated[str, Field(validation_alias="trackId")]
+    track_id: str
     type: str
 
 
-class PaymentWebhookEvent(WebhookEvent):
-    """Model for payment webhook events."""
+class WebhookTransaction(BaseModel):
+    """Model for a transaction in a webhook event."""
 
-    amount: float
-    currency: str
-    fee_paid_by_payer: Annotated[bool, Field(validation_alias="feePaidByPayer")]
-    under_paid_cover: Annotated[bool, Field(validation_alias="underPaidCover")]
-    email: Annotated[str | None, Field(None, validation_alias="email")]
-    order_id: Annotated[str | None, Field(None, validation_alias="orderId")]
-    description: Annotated[str | None, Field(None)]
-    date: datetime
-    pay_date: Annotated[datetime | None, Field(None, validation_alias="payDate")]
-    address: Annotated[str | None, Field(None)]
-    sender_address: Annotated[str | None, Field(None, validation_alias="senderAddress")]
-    tx_id: Annotated[str | None, Field(None, validation_alias="txID")]
-    price: Annotated[str | None, Field(None)]
-    pay_amount: Annotated[str | None, Field(None, validation_alias="payAmount")]
-    pay_currency: Annotated[str | None, Field(None, validation_alias="payCurrency")]
-    network: Annotated[str | None, Field(None)]
+    status: str
+    tx_hash: str | None = None
+    sent_amount: float | None = None
+    received_amount: float | None = None
+    value: float | None = None
+    sent_value: float | None = None
+    currency: str | None = None
+    network: str | None = None
+    sender_address: str | None = None
+    address: str | None = None
+    rate: float | None = None
+    confirmations: int | None = None
+    auto_convert_amount: float | None = None
+    auto_convert_currency: str | None = None
+    date: int | None = None
+
+
+class PaymentWebhookEvent(WebhookEvent):
+    """Model for payment webhook events (invoice, white_label, etc)."""
+
+    module_name: str | None = Field(None, description="Module name")
+    amount: float | None = Field(None, description="Amount in origin currency")
+    value: float | None = Field(None, description="Value in USD")
+    sent_value: float | None = Field(None, description="Sent value in USD")
+    currency: str | None = Field(None, description="Origin currency")
+    order_id: str | None = Field(None, description="Order ID")
+    email: str | None = Field(None, description="Payer email")
+    note: str | None = Field(None, description="Note")
+    fee_paid_by_payer: int | bool | None = Field(None, description="Fee paid by payer")
+    under_paid_coverage: float | None = Field(None, description="Under payment covered")
+    description: str | None = Field(None, description="Description")
+    date: int | None = Field(None, description="Creation timestamp")
+    txs: list[WebhookTransaction] | None = Field(None, description="Transactions list")
+
+    # Keep old fields as aliases for compatibility within the library if needed,
+    # though they will eventually be removed.
+    @property
+    def price(self) -> float | None:
+        return self.amount
+
+    @property
+    def tx_id(self) -> str | None:
+        if self.txs and len(self.txs) > 0:
+            return self.txs[0].tx_hash
+        return None
 
     class Config:  # noqa: D106
         json_encoders = {datetime: lambda dt: dt.isoformat()}  # noqa: RUF012
@@ -52,14 +81,18 @@ class PaymentWebhookEvent(WebhookEvent):
 class PayoutWebhookEvent(WebhookEvent):
     """Model for payout webhook events."""
 
-    tx_id: Annotated[str | None, Field(None, validation_alias="txID")]
-    address: str
-    amount: float
-    currency: str
-    price: Annotated[float | None, Field(None)]
-    network: str
-    date: datetime
-    description: Annotated[str | None, Field(None)]
+    tx_hash: str | None = Field(None, description="Transaction hash")
+    address: str | None = Field(None, description="Payout address")
+    amount: float | None = Field(None, description="Payout amount")
+    value: float | None = Field(None, description="Value in USD")
+    currency: str | None = Field(None, description="Payout currency")
+    network: str | None = Field(None, description="Payout network")
+    description: str | None = Field(None, description="Description")
+    date: int | None = Field(None, description="Creation timestamp")
+
+    @property
+    def tx_id(self) -> str | None:
+        return self.tx_hash
 
     class Config:  # noqa: D106
         json_encoders = {datetime: lambda dt: dt.isoformat()}  # noqa: RUF012
@@ -239,7 +272,7 @@ class WebhookRouter:
 
     def _setup_webhook_handler(self) -> None:
         @self.app.post(self.path)
-        async def webhook_handler(request: Request) -> dict[str, str]:
+        async def webhook_handler(request: Request) -> Response:
             return await self._process_webhook_request(request)
 
     def _verify_signature(self, api_key: str, request: Request) -> bool:
@@ -292,10 +325,12 @@ class WebhookRouter:
     def _handle_payment_event(self, event: PaymentWebhookEvent) -> None:
         handlers = {
             "Waiting": self.payment_waiting_callback,
+            "Paying": self.payment_confirming_callback,  # v1 Paying
             "Confirming": self.payment_confirming_callback,
             "Paid": self.payment_paid_callback,
             "Expired": self.payment_expired_callback,
-            "Failed": self.payment_failed_callback,
+            "Canceled": self.payment_failed_callback,
+            "Rejected": self.payment_failed_callback,
         }
 
         if callback := handlers.get(event.status):
@@ -304,7 +339,9 @@ class WebhookRouter:
     def _handle_payout_event(self, event: PayoutWebhookEvent) -> None:
         handlers = {
             "Confirming": self.payout_confirming_callback,
+            "Confirmed": self.payout_complete_callback,  # v1 Confirmed
             "Complete": self.payout_complete_callback,
+            "Failed": self.payout_rejected_callback,  # v1 Failed
             "Rejected": self.payout_rejected_callback,
         }
 
@@ -314,17 +351,23 @@ class WebhookRouter:
     async def _process_webhook_request(
         self,
         request: Request,
-    ) -> dict[str, str]:
+    ) -> Response:
         # Read and parse the raw request body
         body = await request.body()
         request.scope["body"] = body  # Store the raw body for signature verification
-
         try:
             data = json.loads(body)
             event_type = data.get("type")
 
             # Determine API key and event model based on event type
-            if event_type == "payment":
+            # Payment types: invoice, white_label, static_address, payment_link, donation
+            if event_type in (
+                "invoice",
+                "white_label",
+                "static_address",
+                "payment_link",
+                "donation",
+            ):
                 if not self.merchant_api_key:
                     self._raise_api_key_error(event_type)
                 api_key = self.merchant_api_key
@@ -349,8 +392,8 @@ class WebhookRouter:
             # Handle the event
             handler(event)
 
-            # Return a success response
-            return {"status": "ok"}  # noqa: TRY300
+            # Return a success response - OxaPay expects plain "ok" with HTTP 200
+            return Response(content="ok", media_type="text/plain")
         except json.JSONDecodeError as err:
             # Print error
             raise HTTPException(

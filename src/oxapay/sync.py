@@ -1,5 +1,3 @@
-# ruff: noqa: F405
-
 """Synchronous wrappers for OxaPay async API client."""
 
 import asyncio
@@ -9,7 +7,47 @@ from functools import wraps
 from typing import TypeVar
 
 from .client import OxaPayClient
-from .models import *  # noqa: F403
+from .models.balance import AccountBalanceResponse
+from .models.exchange import (
+    SwapCalculateRequest,
+    SwapCalculateResponse,
+    SwapHistoryRequest,
+    SwapHistoryResponse,
+    SwapPairsResponse,
+    SwapRateRequest,
+    SwapRateResponse,
+    SwapRequest,
+    SwapResponse,
+)
+from .models.merchant import (
+    AcceptedCoinsResponse,
+    CreateInvoiceRequest,
+    CreateInvoiceResponse,
+    CreateStaticWalletRequest,
+    CreateStaticWalletResponse,
+    CreateWhiteLabelRequest,
+    CreateWhiteLabelResponse,
+    PaymentHistoryRequest,
+    PaymentHistoryResponse,
+    PaymentInfoResponse,
+    RevokeStaticWalletRequest,
+    RevokeStaticWalletResponse,
+    StaticWalletListRequest,
+    StaticWalletListResponse,
+)
+from .models.payout import (
+    CreatePayoutRequest,
+    CreatePayoutResponse,
+    PayoutHistoryRequest,
+    PayoutHistoryResponse,
+    PayoutInfoResponse,
+)
+from .models.system import (
+    NetworksResponse,
+    PriceResponse,
+    SupportedCurrenciesResponse,
+    SupportedFiatsResponse,
+)
 
 T = TypeVar("T")
 
@@ -92,39 +130,39 @@ class SyncOxaPayClient:
     # Merchant API Methods
 
     @sync_wrapper
-    async def create_invoice(
+    def create_invoice(
         self,
         request: CreateInvoiceRequest,
     ) -> CreateInvoiceResponse:
-        """Create a new payment link.
+        """Create a new payment invoice.
 
         Args:
             request: Invoice creation parameters
 
         Returns:
-            Invoice creation response with payment link and tracking ID
+            Invoice creation response
 
         """
-        return await self._async_client.create_invoice(request)
+        return self._async_client.create_invoice(request)
 
     @sync_wrapper
-    async def create_white_label_payment(
+    def create_white_label(
         self,
         request: CreateWhiteLabelRequest,
     ) -> CreateWhiteLabelResponse:
-        """Create a white-labeled payment.
+        """Create a white-label payment.
 
         Args:
-            request: White-label payment creation parameters
+            request: White-label payment request parameters
 
         Returns:
-            White-label payment response with payment details
+            White-label payment response
 
         """
-        return await self._async_client.create_white_label_payment(request)
+        return self._async_client.create_white_label(request)
 
     @sync_wrapper
-    async def create_static_wallet(
+    def create_static_wallet(
         self,
         request: CreateStaticWalletRequest,
     ) -> CreateStaticWalletResponse:
@@ -134,45 +172,45 @@ class SyncOxaPayClient:
             request: Static wallet creation parameters
 
         Returns:
-            Static wallet address creation response
+            Static wallet creation response
 
         """
-        return await self._async_client.create_static_wallet(request)
+        return self._async_client.create_static_wallet(request)
 
     @sync_wrapper
-    async def revoke_static_wallet(
+    def revoke_static_wallet(
         self,
         request: RevokeStaticWalletRequest,
     ) -> RevokeStaticWalletResponse:
         """Revoke a static wallet address.
 
         Args:
-            request: Static wallet revocation parameters
+            request: Revocation parameters
 
         Returns:
-            Static wallet revocation response
+            Revocation response
 
         """
-        return await self._async_client.revoke_static_wallet(request)
+        return self._async_client.revoke_static_wallet(request)
 
     @sync_wrapper
-    async def get_static_wallets(
+    def get_static_wallets(
         self,
         request: StaticWalletListRequest,
     ) -> StaticWalletListResponse:
-        """Get a list of static wallets.
+        """List static wallets.
 
         Args:
-            request: Static wallet list request parameters
+            request: List filter parameters
 
         Returns:
-            List of static wallets with pagination info
+            List of static wallets
 
         """
-        return await self._async_client.get_static_wallets(request)
+        return self._async_client.get_static_wallets(request)
 
     @sync_wrapper
-    async def get_payment_info(self, track_id: str | int) -> PaymentInfoResponse:
+    def get_payment_info(self, track_id: str | int) -> PaymentInfoResponse:
         """Get information about a specific payment.
 
         Args:
@@ -182,38 +220,38 @@ class SyncOxaPayClient:
             Payment information
 
         """
-        return await self._async_client.get_payment_info(track_id)
+        return self._async_client.get_payment_info(track_id)
 
     @sync_wrapper
-    async def get_payment_history(
+    def get_payment_history(
         self,
         request: PaymentHistoryRequest,
     ) -> PaymentHistoryResponse:
         """Get payment history.
 
         Args:
-            request: Payment history request parameters
+            request: History filter parameters
 
         Returns:
-            Payment history with pagination info
+            Payment history
 
         """
-        return await self._async_client.get_payment_history(request)
+        return self._async_client.get_payment_history(request)
 
     @sync_wrapper
-    async def get_accepted_coins(self) -> AcceptedCoinsResponse:
-        """Get a list of accepted cryptocurrencies.
+    def get_accepted_coins(self) -> AcceptedCoinsResponse:
+        """Get accepted coins.
 
         Returns:
-            List of accepted cryptocurrency symbols
+            List of accepted coins
 
         """
-        return await self._async_client.get_accepted_coins()
+        return self._async_client.get_accepted_coins()
 
     # Payout API Methods
 
     @sync_wrapper
-    async def create_payout(self, request: CreatePayoutRequest) -> CreatePayoutResponse:
+    def create_payout(self, request: CreatePayoutRequest) -> CreatePayoutResponse:
         """Create a new payout.
 
         Args:
@@ -223,10 +261,10 @@ class SyncOxaPayClient:
             Payout creation response with tracking ID
 
         """
-        return await self._async_client.create_payout(request)
+        return self._async_client.create_payout(request)
 
     @sync_wrapper
-    async def get_payout_info(self, track_id: str | int) -> PayoutInfoResponse:
+    def get_payout_info(self, track_id: str | int) -> PayoutInfoResponse:
         """Get information about a specific payout.
 
         Args:
@@ -236,10 +274,10 @@ class SyncOxaPayClient:
             Payout information
 
         """
-        return await self._async_client.get_payout_info(track_id)
+        return self._async_client.get_payout_info(track_id)
 
     @sync_wrapper
-    async def get_payout_history(
+    def get_payout_history(
         self,
         request: PayoutHistoryRequest,
     ) -> PayoutHistoryResponse:
@@ -252,14 +290,11 @@ class SyncOxaPayClient:
             Payout history with pagination info
 
         """
-        return await self._async_client.get_payout_history(request)
+        return self._async_client.get_payout_history(request)
 
     @sync_wrapper
-    async def get_account_balance(
-        self,
-        currency: str | None = None,
-    ) -> AccountBalanceResponse:
-        """Get account balance for all or a specific currency.
+    def get_payout_balance(self, currency: str | None = None) -> AccountBalanceResponse:
+        """Get payout account balance.
 
         Args:
             currency: Specific currency to get balance for (optional)
@@ -268,135 +303,151 @@ class SyncOxaPayClient:
             Account balance information
 
         """
-        return await self._async_client.get_account_balance(currency)
+        return self._async_client.get_payout_balance(currency)
 
-    # Exchange API Methods
+    # General/Swap API Methods
 
     @sync_wrapper
-    async def get_exchange_rate(
+    def get_account_balance(
         self,
-        request: ExchangeRateRequest,
-    ) -> ExchangeRateResponse:
-        """Get exchange rate between two currencies.
+        currency: str | None = None,
+    ) -> AccountBalanceResponse:
+        """Get general account balance.
 
         Args:
-            request: Exchange rate request parameters
+            currency: Specific currency to get balance for (optional)
 
         Returns:
-            Exchange rate information
+            Account balance information
 
         """
-        return await self._async_client.get_exchange_rate(request)
+        return self._async_client.get_account_balance(currency)
 
     @sync_wrapper
-    async def calculate_exchange(
+    def get_swap_rate(
         self,
-        request: ExchangeCalculateRequest,
-    ) -> ExchangeCalculateResponse:
-        """Calculate exchange amount.
+        request: SwapRateRequest,
+    ) -> SwapRateResponse:
+        """Get swap rate between two currencies.
 
         Args:
-            request: Exchange calculation request parameters
+            request: Swap rate request parameters
 
         Returns:
-            Exchange calculation result
+            Swap rate information
 
         """
-        return await self._async_client.calculate_exchange(request)
+        return self._async_client.get_swap_rate(request)
 
     @sync_wrapper
-    async def get_exchange_pairs(self) -> ExchangePairsResponse:
-        """Get available exchange pairs.
-
-        Returns:
-            List of available exchange pairs
-
-        """
-        return await self._async_client.get_exchange_pairs()
-
-    @sync_wrapper
-    async def create_exchange_request(
+    def calculate_swap(
         self,
-        request: ExchangeRequestRequest,
-    ) -> ExchangeRequestResponse:
-        """Create a new exchange request.
+        request: SwapCalculateRequest,
+    ) -> SwapCalculateResponse:
+        """Calculate swap amount.
 
         Args:
-            request: Exchange request parameters
+            request: Swap calculation request parameters
 
         Returns:
-            Exchange request creation response
+            Swap calculation result
 
         """
-        return await self._async_client.create_exchange_request(request)
+        return self._async_client.calculate_swap(request)
 
     @sync_wrapper
-    async def get_exchange_history(
+    def get_swap_pairs(self) -> SwapPairsResponse:
+        """Get available swap pairs.
+
+        Returns:
+            List of available swap pairs
+
+        """
+        return self._async_client.get_swap_pairs()
+
+    @sync_wrapper
+    def create_swap_request(
         self,
-        request: ExchangeHistoryRequest,
-    ) -> ExchangeHistoryResponse:
-        """Get exchange history.
+        request: SwapRequest,
+    ) -> SwapResponse:
+        """Create a new swap request.
 
         Args:
-            request: Exchange history request parameters
+            request: Swap request parameters
 
         Returns:
-            Exchange history with pagination info
+            Swap request creation response
 
         """
-        return await self._async_client.get_exchange_history(request)
-
-    # System API Methods
+        return self._async_client.create_swap_request(request)
 
     @sync_wrapper
-    async def get_prices(self) -> PriceResponse:
+    def get_swap_history(
+        self,
+        request: SwapHistoryRequest,
+    ) -> SwapHistoryResponse:
+        """Get swap history.
+
+        Args:
+            request: Swap history request parameters
+
+        Returns:
+            Swap history with pagination info
+
+        """
+        return self._async_client.get_swap_history(request)
+
+    # System/Common API Methods
+
+    @sync_wrapper
+    def get_prices(self) -> PriceResponse:
         """Get current prices of all supported cryptocurrencies.
 
         Returns:
             Current prices information
 
         """
-        return await self._async_client.get_prices()
+        return self._async_client.get_prices()
 
     @sync_wrapper
-    async def get_supported_currencies(self) -> SupportedCurrenciesResponse:
+    def get_supported_currencies(self) -> SupportedCurrenciesResponse:
         """Get a list of supported currencies.
 
         Returns:
             List of supported currencies with network details
 
         """
-        return await self._async_client.get_supported_currencies()
+        return self._async_client.get_supported_currencies()
 
     @sync_wrapper
-    async def get_supported_fiat_currencies(self) -> SupportedFiatCurrenciesResponse:
+    def get_supported_fiats(self) -> SupportedFiatsResponse:
         """Get a list of supported fiat currencies.
 
         Returns:
             List of supported fiat currencies
 
         """
-        return await self._async_client.get_supported_fiat_currencies()
+        return self._async_client.get_supported_fiats()
 
     @sync_wrapper
-    async def get_supported_networks(self) -> SupportedNetworksResponse:
+    def get_networks(self) -> NetworksResponse:
         """Get a list of supported blockchain networks.
 
         Returns:
             List of supported networks
 
         """
-        return await self._async_client.get_supported_networks()
+        return self._async_client.get_networks()
 
     @sync_wrapper
-    async def check_system_status(self) -> str:
+    def check_system_status(self) -> str:
         """Check if the OxaPay API is operational.
 
         Returns:
             Status message (usually "OK")
 
         """
-        return await self._async_client.check_system_status()
+        return self._async_client.check_system_status()
 
     def verify_webhook_signature(
         self,

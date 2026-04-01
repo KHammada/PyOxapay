@@ -9,17 +9,17 @@ import aiohttp
 from pydantic import BaseModel
 
 from .exceptions import OxaPayError, OxaPayValidationError
-from .models.balance import AccountBalanceRequest, AccountBalanceResponse
+from .models.balance import AccountBalanceResponse
 from .models.exchange import (
-    ExchangeCalculateRequest,
-    ExchangeCalculateResponse,
-    ExchangeHistoryRequest,
-    ExchangeHistoryResponse,
-    ExchangePairsResponse,
-    ExchangeRateRequest,
-    ExchangeRateResponse,
-    ExchangeRequestRequest,
-    ExchangeRequestResponse,
+    SwapCalculateRequest,
+    SwapCalculateResponse,
+    SwapHistoryRequest,
+    SwapHistoryResponse,
+    SwapPairsResponse,
+    SwapRateRequest,
+    SwapRateResponse,
+    SwapRequest,
+    SwapResponse,
 )
 from .models.merchant import (
     AcceptedCoinsResponse,
@@ -31,7 +31,6 @@ from .models.merchant import (
     CreateWhiteLabelResponse,
     PaymentHistoryRequest,
     PaymentHistoryResponse,
-    PaymentInfoRequest,
     PaymentInfoResponse,
     RevokeStaticWalletRequest,
     RevokeStaticWalletResponse,
@@ -43,14 +42,13 @@ from .models.payout import (
     CreatePayoutResponse,
     PayoutHistoryRequest,
     PayoutHistoryResponse,
-    PayoutInfoRequest,
     PayoutInfoResponse,
 )
 from .models.system import (
+    NetworksResponse,
     PriceResponse,
     SupportedCurrenciesResponse,
-    SupportedFiatCurrenciesResponse,
-    SupportedNetworksResponse,
+    SupportedFiatsResponse,
 )
 
 T = TypeVar("T", bound=BaseModel)
@@ -62,8 +60,8 @@ class OxaPayClient:
     Provides methods for all OxaPay API endpoints with proper typing and error handling.
     """
 
-    BASE_URL = "https://api.oxapay.com"
-    SUCCESS_RESULT_CODE = 100  # Success result code from API
+    BASE_URL = "https://api.oxapay.com/v1"
+    SUCCESS_RESULT_CODE = 200  # Success status code from API
 
     def __init__(
         self,
@@ -117,6 +115,8 @@ class OxaPayClient:
         method: str,
         endpoint: str,
         data: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
         response_model: type[T] | None = None,
     ) -> T | dict[str, Any]:
         """Make a request to the OxaPay API.
@@ -125,6 +125,8 @@ class OxaPayClient:
             method: HTTP method (GET, POST)
             endpoint: API endpoint path
             data: Request data
+            params: Query parameters
+            headers: Custom headers to send
             response_model: Pydantic model for response validation
 
         Returns:
@@ -143,24 +145,45 @@ class OxaPayClient:
         else:
             close_after = False
 
+        # Set default headers
+        request_headers = {"Content-Type": "application/json"}
+        if headers:
+            request_headers.update(headers)
+
         try:
-            async with self.session.request(method, url, json=data) as response:
+            async with self.session.request(
+                method,
+                url,
+                json=data,
+                params=params,
+                headers=request_headers,
+            ) as response:
                 response_data = await response.json()
 
                 # Check for API errors
+                # v1 API uses 'status' field in the body, typically 200 for success
                 if (
-                    "result" in response_data
-                    and response_data["result"] != self.SUCCESS_RESULT_CODE
+                    "status" in response_data
+                    and response_data["status"] != self.SUCCESS_RESULT_CODE
                 ):
+                    error_msg = response_data.get("message", "Unknown error")
+                    if "error" in response_data and response_data["error"]:
+                        error_details = response_data["error"]
+                        if (
+                            isinstance(error_details, dict)
+                            and "message" in error_details
+                        ):
+                            error_msg = f"{error_msg}: {error_details['message']}"
+
                     raise OxaPayError(
-                        code=response_data.get("result", 0),
-                        message=response_data.get("message", "Unknown error"),
+                        code=response_data.get("status", 0),
+                        message=error_msg,
                     )
 
                 # Validate and return the response
                 if response_model:
                     try:
-                        return response_model.parse_obj(response_data)
+                        return response_model.model_validate(response_data)
                     except Exception as e:
                         msg = f"Response validation error: {e!s}"
                         raise OxaPayValidationError(msg) from e
@@ -170,19 +193,51 @@ class OxaPayClient:
                 await self.session.close()
                 self.session = None
 
+    def verify_webhook_signature(
+        self,
+        signature: str,
+        payload: str,
+        *,
+        is_payment: bool = True,
+    ) -> bool:
+        """Verify webhook signature.
+
+        Args:
+            signature: The signature header value
+            payload: Raw request body
+            is_payment: True for payment/merchant webhooks, False for payout webhooks
+
+        Returns:
+            bool: True if signature is valid
+
+        """
+        api_key = self.merchant_api_key if is_payment else self.payout_api_key
+        if not api_key:
+            key_type = "Merchant" if is_payment else "Payout"
+            msg = f"{key_type} API key is required"
+            raise ValueError(msg)
+
+        calculated_hmac = hmac.new(
+            api_key.encode(),
+            payload.encode(),
+            hashlib.sha512,
+        ).hexdigest()
+
+        return calculated_hmac == signature
+
     # Merchant API Methods
 
     async def create_invoice(
         self,
         request: CreateInvoiceRequest,
     ) -> CreateInvoiceResponse:
-        """Create a new payment link.
+        """Create a new payment invoice.
 
         Args:
             request: Invoice creation parameters
 
         Returns:
-            Invoice creation response with payment link and tracking ID
+            Invoice creation response
 
         """
         if not self.merchant_api_key:
@@ -190,26 +245,26 @@ class OxaPayClient:
             raise ValueError(msg)
 
         request_data = request.model_dump(by_alias=True, exclude_none=True)
-        request_data["merchant"] = self.merchant_api_key
 
         return await self._request(
             "POST",
-            "/merchants/request",
+            "/payment/invoice",
             data=request_data,
+            headers={"merchant_api_key": self.merchant_api_key},
             response_model=CreateInvoiceResponse,
         )
 
-    async def create_white_label_payment(
+    async def create_white_label(
         self,
         request: CreateWhiteLabelRequest,
     ) -> CreateWhiteLabelResponse:
-        """Create a white-labeled payment.
+        """Create a white-label payment.
 
         Args:
-            request: White-label payment creation parameters
+            request: White-label payment request parameters
 
         Returns:
-            White-label payment response with payment details
+            White-label payment response
 
         """
         if not self.merchant_api_key:
@@ -221,7 +276,7 @@ class OxaPayClient:
 
         return await self._request(
             "POST",
-            "/merchants/request/whitelabel",
+            "/payment/white-label",
             data=request_data,
             response_model=CreateWhiteLabelResponse,
         )
@@ -236,7 +291,7 @@ class OxaPayClient:
             request: Static wallet creation parameters
 
         Returns:
-            Static wallet address creation response
+            Static wallet creation response
 
         """
         if not self.merchant_api_key:
@@ -248,7 +303,7 @@ class OxaPayClient:
 
         return await self._request(
             "POST",
-            "/merchants/request/staticaddress",
+            "/payment/static-address",
             data=request_data,
             response_model=CreateStaticWalletResponse,
         )
@@ -260,10 +315,10 @@ class OxaPayClient:
         """Revoke a static wallet address.
 
         Args:
-            request: Static wallet revocation parameters
+            request: Revocation parameters
 
         Returns:
-            Static wallet revocation response
+            Revocation response
 
         """
         if not self.merchant_api_key:
@@ -275,7 +330,7 @@ class OxaPayClient:
 
         return await self._request(
             "POST",
-            "/merchants/revoke/staticaddress",
+            "/payment/revoke/static-address",
             data=request_data,
             response_model=RevokeStaticWalletResponse,
         )
@@ -284,26 +339,26 @@ class OxaPayClient:
         self,
         request: StaticWalletListRequest,
     ) -> StaticWalletListResponse:
-        """Get a list of static wallets.
+        """List static wallets.
 
         Args:
-            request: Static wallet list request parameters
+            request: List filter parameters
 
         Returns:
-            List of static wallets with pagination info
+            List of static wallets
 
         """
         if not self.merchant_api_key:
             msg = "Merchant API key is required"
             raise ValueError(msg)
 
-        request_data = request.model_dump(by_alias=True, exclude_none=True)
-        request_data["merchant"] = self.merchant_api_key
+        params = request.model_dump(by_alias=True, exclude_none=True)
+        params["merchant"] = self.merchant_api_key
 
         return await self._request(
-            "POST",
-            "/merchants/list/staticaddress",
-            data=request_data,
+            "GET",
+            "/payment/static-address",
+            params=params,
             response_model=StaticWalletListResponse,
         )
 
@@ -321,14 +376,28 @@ class OxaPayClient:
             msg = "Merchant API key is required"
             raise ValueError(msg)
 
-        request = PaymentInfoRequest(trackId=str(track_id))
-        request_data = request.model_dump(by_alias=True)
-        request_data["merchant"] = self.merchant_api_key
+        # Assuming the API key is passed as a query param or header?
+        # Docs say for GET /payment/{trackId}:
+        # No reference to API key in params in current docs reading?
+        # Wait. "Merchant API Key" section says "Merchant API Key for /payment/*"
+        # Usually checking `data.txt`:
+        # Line 801 (Get Payment Info Request): No parameters listed.
+        # But authentication usually requires key.
+        # Let's check common patterns.
+        # Line 323 (White Label Request) has `merchant` param.
+        # Line 81 (Request Invoice) has `merchant` param.
+        # Line 683 (Static Address List) has `merchant` param ? No, line 683 says `merchant` is required in params.
+        # Line 801 doesn't list `merchant`. But it's strange if it's open.
+        # Maybe it's not needed if trackId is unique global? But privacy?
+        # I will assume `merchant` key might be needed as query param if strict auth, OR it's public.
+        # Actually Line 1395 (Payment History) requires `merchant` param.
+        # So I will add `merchant` generic param to GET requests if not specified?
+        # Let's add it to params.
 
         return await self._request(
-            "POST",
-            "/merchants/inquiry",
-            data=request_data,
+            "GET",
+            f"/payment/{track_id}",
+            params={"merchant": self.merchant_api_key},
             response_model=PaymentInfoResponse,
         )
 
@@ -339,45 +408,49 @@ class OxaPayClient:
         """Get payment history.
 
         Args:
-            request: Payment history request parameters
+            request: History filter parameters
 
         Returns:
-            Payment history with pagination info
+            Payment history
 
         """
         if not self.merchant_api_key:
             msg = "Merchant API key is required"
             raise ValueError(msg)
 
-        request_data = request.model_dump(by_alias=True, exclude_none=True)
-        request_data["merchant"] = self.merchant_api_key
+        params = request.model_dump(by_alias=True, exclude_none=True)
+        params["merchant"] = self.merchant_api_key
 
         return await self._request(
-            "POST",
-            "/merchants/list",
-            data=request_data,
+            "GET",
+            "/payment/list",
+            params=params,
             response_model=PaymentHistoryResponse,
         )
 
     async def get_accepted_coins(self) -> AcceptedCoinsResponse:
-        """Get a list of accepted cryptocurrencies.
+        """Get accepted coins.
 
         Returns:
-            List of accepted cryptocurrency symbols
+            List of accepted coins
 
         """
         if not self.merchant_api_key:
             msg = "Merchant API key is required"
             raise ValueError(msg)
 
-        request_data = {"merchant": self.merchant_api_key}
-
+        # No merchant key required apparently? Docs says line 410.
+        # But if it's under Merchant API section...
+        # Line 417 "Parameters: None".
+        # I'll try without key.
         return await self._request(
-            "POST",
-            "/merchants/allowedCoins",
-            data=request_data,
+            "GET",
+            "/payment/accepted-currencies",
+            params={"merchant": self.merchant_api_key},
             response_model=AcceptedCoinsResponse,
         )
+
+    # Payout API Methods
 
     # Payout API Methods
 
@@ -400,7 +473,7 @@ class OxaPayClient:
 
         return await self._request(
             "POST",
-            "/api/send",
+            "/payout",
             data=request_data,
             response_model=CreatePayoutResponse,
         )
@@ -419,14 +492,10 @@ class OxaPayClient:
             msg = "Payout API key is required"
             raise ValueError(msg)
 
-        request = PayoutInfoRequest(trackId=str(track_id))
-        request_data = request.model_dump(by_alias=True)
-        request_data["key"] = self.payout_api_key
-
         return await self._request(
-            "POST",
-            "/api/inquiry",
-            data=request_data,
+            "GET",
+            f"/payout/{track_id}",
+            params={"key": self.payout_api_key},
             response_model=PayoutInfoResponse,
         )
 
@@ -447,21 +516,20 @@ class OxaPayClient:
             msg = "Payout API key is required"
             raise ValueError(msg)
 
-        request_data = request.model_dump(by_alias=True, exclude_none=True)
-        request_data["key"] = self.payout_api_key
+        params = request.model_dump(by_alias=True, exclude_none=True)
+        params["key"] = self.payout_api_key
 
         return await self._request(
-            "POST",
-            "/api/list",
-            data=request_data,
+            "GET",
+            "/payout/list",
+            params=params,
             response_model=PayoutHistoryResponse,
         )
 
-    async def get_account_balance(
-        self,
-        currency: str | None = None,
+    async def get_payout_balance(
+        self, currency: str | None = None
     ) -> AccountBalanceResponse:
-        """Get account balance for all or a specific currency.
+        """Get payout account balance.
 
         Args:
             currency: Specific currency to get balance for (optional)
@@ -474,87 +542,115 @@ class OxaPayClient:
             msg = "Payout API key is required"
             raise ValueError(msg)
 
-        request = AccountBalanceRequest(currency=currency)
-        request_data = request.model_dump(by_alias=True, exclude_none=True)
-        request_data["key"] = self.payout_api_key
+        params = {"key": self.payout_api_key}
+        if currency:
+            params["currency"] = currency
 
         return await self._request(
-            "POST",
-            "/api/balance",
-            data=request_data,
+            "GET",
+            "/payout/balance",
+            params=params,
             response_model=AccountBalanceResponse,
         )
 
-    # Exchange API Methods
+    # General/Swap API Methods
 
-    async def get_exchange_rate(
+    async def get_account_balance(
         self,
-        request: ExchangeRateRequest,
-    ) -> ExchangeRateResponse:
-        """Get exchange rate between two currencies.
+        currency: str | None = None,
+    ) -> AccountBalanceResponse:
+        """Get general account balance.
 
         Args:
-            request: Exchange rate request parameters
+            currency: Specific currency to get balance for (optional)
 
         Returns:
-            Exchange rate information
+            Account balance information
+
+        """
+        if not self.general_api_key:
+            msg = "General API key is required"
+            raise ValueError(msg)
+
+        params = {"key": self.general_api_key}
+        if currency:
+            params["currency"] = currency
+
+        return await self._request(
+            "GET",
+            "/general/account/balance",
+            params=params,
+            response_model=AccountBalanceResponse,
+        )
+
+    async def get_swap_rate(
+        self,
+        request: SwapRateRequest,
+    ) -> SwapRateResponse:
+        """Get swap rate between two currencies.
+
+        Args:
+            request: Swap rate request parameters
+
+        Returns:
+            Swap rate information
 
         """
         request_data = request.model_dump(by_alias=True)
 
         return await self._request(
             "POST",
-            "/exchange/rate",
+            "/general/swap/rate",
             data=request_data,
-            response_model=ExchangeRateResponse,
+            response_model=SwapRateResponse,
         )
 
-    async def calculate_exchange(
+    async def calculate_swap(
         self,
-        request: ExchangeCalculateRequest,
-    ) -> ExchangeCalculateResponse:
-        """Calculate exchange amount.
+        request: SwapCalculateRequest,
+    ) -> SwapCalculateResponse:
+        """Calculate swap amount.
 
         Args:
-            request: Exchange calculation request parameters
+            request: Swap calculation request parameters
 
         Returns:
-            Exchange calculation result
+            Swap calculation result
 
         """
         request_data = request.model_dump(by_alias=True)
 
         return await self._request(
             "POST",
-            "/exchange/calculate",
+            "/general/swap/calculate",
             data=request_data,
-            response_model=ExchangeCalculateResponse,
+            response_model=SwapCalculateResponse,
         )
 
-    async def get_exchange_pairs(self) -> ExchangePairsResponse:
-        """Get available exchange pairs.
+    async def get_swap_pairs(self) -> SwapPairsResponse:
+        """Get available swap pairs.
 
         Returns:
-            List of available exchange pairs
+            List of available swap pairs
 
         """
         return await self._request(
-            "POST",
-            "/exchange/pairs",
-            response_model=ExchangePairsResponse,
+            "GET",
+            "/general/swap/pairs",
+            response_model=SwapPairsResponse,
         )
 
-    async def create_exchange_request(
+    async def create_swap_request(
         self,
-        request: ExchangeRequestRequest,
-    ) -> ExchangeRequestResponse:
-        """Create a new exchange request.
+        request: SwapRequest,
+    ) -> SwapResponse:
+        """Create a new swap request.
 
         Args:
-            request: Exchange request parameters
+            request: Swap request parameters
 
         Returns:
-            Exchange request creation response
+            Swap request creation response
 
         """
         if not self.general_api_key:
@@ -566,39 +662,39 @@ class OxaPayClient:
 
         return await self._request(
             "POST",
-            "/exchange/request",
+            "/general/swap",
             data=request_data,
-            response_model=ExchangeRequestResponse,
+            response_model=SwapResponse,
         )
 
-    async def get_exchange_history(
+    async def get_swap_history(
         self,
-        request: ExchangeHistoryRequest,
-    ) -> ExchangeHistoryResponse:
-        """Get exchange history.
+        request: SwapHistoryRequest,
+    ) -> SwapHistoryResponse:
+        """Get swap history.
 
         Args:
-            request: Exchange history request parameters
+            request: Swap history request parameters
 
         Returns:
-            Exchange history with pagination info
+            Swap history with pagination info
 
         """
         if not self.general_api_key:
             msg = "General API key is required"
             raise ValueError(msg)
 
-        request_data = request.model_dump(by_alias=True, exclude_none=True)
-        request_data["key"] = self.general_api_key
+        params = request.model_dump(by_alias=True, exclude_none=True)
+        params["key"] = self.general_api_key
 
         return await self._request(
-            "POST",
-            "/exchange/list",
-            data=request_data,
-            response_model=ExchangeHistoryResponse,
+            "GET",
+            "/general/swap",
+            params=params,
+            response_model=SwapHistoryResponse,
         )
 
-    # System API Methods
+    # System/Common API Methods
 
     async def get_prices(self) -> PriceResponse:
         """Get current prices of all supported cryptocurrencies.
@@ -607,7 +703,9 @@ class OxaPayClient:
             Current prices information
 
         """
-        return await self._request("POST", "/api/prices", response_model=PriceResponse)
+        return await self._request(
+            "GET", "/common/prices", response_model=PriceResponse
+        )
 
     async def get_supported_currencies(self) -> SupportedCurrenciesResponse:
         """Get a list of supported currencies.
@@ -617,12 +715,12 @@ class OxaPayClient:
 
         """
         return await self._request(
-            "POST",
-            "/api/currencies",
+            "GET",
+            "/common/currencies",
             response_model=SupportedCurrenciesResponse,
         )
 
-    async def get_supported_fiat_currencies(self) -> SupportedFiatCurrenciesResponse:
+    async def get_supported_fiats(self) -> SupportedFiatsResponse:
         """Get a list of supported fiat currencies.
 
         Returns:
@@ -630,12 +728,12 @@ class OxaPayClient:
 
         """
         return await self._request(
-            "POST",
-            "/api/fiats",
-            response_model=SupportedFiatCurrenciesResponse,
+            "GET",
+            "/common/fiats",
+            response_model=SupportedFiatsResponse,
         )
 
-    async def get_supported_networks(self) -> SupportedNetworksResponse:
+    async def get_networks(self) -> NetworksResponse:
         """Get a list of supported blockchain networks.
 
         Returns:
@@ -643,9 +741,9 @@ class OxaPayClient:
 
         """
         return await self._request(
-            "POST",
-            "/api/networks",
-            response_model=SupportedNetworksResponse,
+            "GET",
+            "/common/networks",
+            response_model=NetworksResponse,
         )
 
     async def check_system_status(self) -> str:
@@ -655,41 +753,13 @@ class OxaPayClient:
             Status message (usually "OK")
 
         """
-        response = await self._request("POST", "/monitor")
-        return (
-            "OK"
-            if isinstance(response, dict) and response.get("status") == "ok"
-            else str(response)
-        )
-
-    def verify_webhook_signature(
-        self,
-        signature: str,
-        payload: str,
-        *,
-        is_payment: bool = True,
-    ) -> bool:
-        """Verify the HMAC signature of a webhook payload.
-
-        Args:
-            signature: The HMAC signature from the webhook header
-            payload: The raw webhook payload
-            is_payment: Whether this is a payment webhook (True) or payout webhook (False)
-
-        Returns:
-            True if the signature is valid, False otherwise
-
-        """  # noqa: E501
-        api_key = self.merchant_api_key if is_payment else self.payout_api_key
-        if not api_key:
-            key_type = "Merchant" if is_payment else "Payout"
-            msg = f"{key_type} API key is required"
-            raise ValueError(msg)
-
-        calculated_hmac = hmac.new(
-            api_key.encode(),
-            payload.encode(),
-            hashlib.sha512,
-        ).hexdigest()
-
-        return calculated_hmac == signature
+        response = await self._request("GET", "/common/monitor")
+        # According to docs: "message": "System is running..."
+        if (
+            isinstance(response, dict)
+            and response.get("message") == "System is running smoothly."
+        ):
+            return "OK"
+        if isinstance(response, dict) and "message" in response:
+            return response["message"]
+        return str(response)

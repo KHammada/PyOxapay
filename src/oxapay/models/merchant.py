@@ -5,6 +5,13 @@ from enum import Enum
 from pydantic import BaseModel, Field
 
 from .base import OrderDirection, PaginatedResponse, ResultResponse, SortField
+from .common import (
+    AddressMixin,
+    AmountCurrencyMixin,
+    DataResponse,
+    PaymentDetailsMixin,
+    TrackIdMixin,
+)
 
 
 # Common enums
@@ -19,99 +26,125 @@ class PaymentType(str, Enum):
 class PaymentStatus(str, Enum):
     """Payment status enum."""
 
-    NEW = "New"
-    WAITING = "Waiting"
-    CONFIRMING = "Confirming"
-    PAID = "Paid"
-    EXPIRED = "Expired"
-    FAILED = "Failed"
+    NEW = "new"
+    WAITING = "waiting"
+    CONFIRMING = "confirming"
+    PAID = "paid"
+    EXPIRED = "expired"
+    FAILED = "failed"
+    REJECTED = "rejected"
 
 
 # Invoice creation
 class CreateInvoiceRequest(BaseModel):
     """Request model for creating an invoice."""
 
-    amount: int | float = Field(..., description="The amount for the payment")
+    amount: float = Field(..., description="The amount for the payment")
     currency: str | None = Field(
         None,
-        description="Specify if you want the invoice amount calculated with a specific "
-        "currency symbol",
+        description="Invoice currency",
     )
-    callback_url: str | None = Field(
+    life_time: int | None = Field(
         None,
-        description="The URL where payment information will be sent",
-        serialization_alias="callbackUrl",
+        ge=15,
+        description="Expiration time in minutes (min 15)",
+    )
+    fee_paid_by_payer: int | None = Field(
+        None,
+        description="Fee paid by payer (1) or merchant (0)",
     )
     under_paid_cover: float | None = Field(
         None,
         ge=0,
         le=60,
-        description="Acceptable inaccuracy in payment (0-60.00)",
-        serialization_alias="underPaidCover",
+        description="Acceptable inaccuracy (0-60%)",
     )
-    fee_paid_by_payer: int | None = Field(
+    email: str | None = Field(None, description="Payer's email")
+    description: str | None = Field(None, description="Order description")
+    callback_url: str | None = Field(
         None,
-        ge=0,
-        le=1,
-        description="Whether payer covers invoice commission (1) or merchant does (0)",
-        serialization_alias="feePaidByPayer",
-    )
-    life_time: int | None = Field(
-        None,
-        ge=15,
-        le=2880,
-        description="Expiration time for payment link in minutes (15-2880)",
-        serialization_alias="lifeTime",
-    )
-    email: str | None = Field(
-        None,
-        description="Payer's email address for reporting",
-    )
-    order_id: str | None = Field(
-        None,
-        description="Unique order ID for reference",
-        serialization_alias="orderId",
-    )
-    description: str | None = Field(
-        None,
-        description="Order details or additional information",
+        description="Callback URL",
     )
     return_url: str | None = Field(
         None,
-        description="URL for redirecting payer after successful payment",
-        serialization_alias="returnUrl",
+        description="Return URL",
+    )
+    order_id: str | None = Field(
+        None,
+        description="Order ID",
+    )
+    to_currency: str | None = Field(
+        None,
+        description="Target currency for payment",
+    )
+    auto_withdrawal: bool | None = Field(
+        None,
+        description="Enable auto withdrawal",
+    )
+    mixed_payment: bool | None = Field(
+        None,
+        description="Allow mixed payments",
+    )
+    sandbox: bool | None = Field(
+        None,
+        description="Enable sandbox mode",
     )
 
 
-class CreateInvoiceResponse(ResultResponse):
-    """Response model for invoice creation."""
+class InvoiceData(BaseModel):
+    """Data model for invoice response.
 
+    Note: Sandbox mode returns minimal fields (track_id, payment_url, expired_at, date).
+    Production mode may return additional fields (amount, currency, address, etc.).
+    """
+
+    # Always returned fields
     track_id: str = Field(
-        ...,
-        description="Unique identifier for the payment session",
-        validation_alias="trackId",
+        ..., description="Payment track ID", validation_alias="track_id"
     )
-    pay_link: str = Field(
-        ...,
-        description="Payment page link for the payer",
-        validation_alias="payLink",
+    payment_url: str = Field(
+        ..., description="Payment URL", validation_alias="payment_url"
     )
+    expired_at: int = Field(
+        ..., description="Expiration timestamp", validation_alias="expired_at"
+    )
+    date: int = Field(..., description="Creation timestamp")
+
+    # Optional fields (may be returned in production mode)
+    address: str | None = Field(None, description="Payment address")
+    amount: float | None = Field(None, description="Invoice amount")
+    currency: str | None = Field(None, description="Invoice currency")
+    pay_amount: float | None = Field(
+        None,
+        description="Payment amount",
+        validation_alias="pay_amount",
+    )
+    pay_currency: str | None = Field(
+        None,
+        description="Payment currency",
+        validation_alias="pay_currency",
+    )
+    network: str | None = Field(None, description="Blockchain network")
+    rate: float | None = Field(None, description="Exchange rate")
+    qr_code: str | None = Field(None, description="QR code", validation_alias="qr_code")
+
+
+class CreateInvoiceResponse(DataResponse[InvoiceData]):
+    """Response model for invoice creation."""
 
 
 # White-label payment
 class CreateWhiteLabelRequest(BaseModel):
     """Request model for creating a white-label payment."""
 
-    amount: int | float = Field(..., description="The amount for the payment")
+    amount: float = Field(..., description="The amount for the payment")
     pay_currency: str = Field(
         ...,
         description="Specific currency for payment",
-        serialization_alias="payCurrency",
     )
     currency: str | None = Field(
         None,
-        description="Specify if you want the invoice amount calculated with a specific "
-        "currency symbol",
+        description="Invoice currency",
     )
     network: str | None = Field(
         None,
@@ -120,103 +153,64 @@ class CreateWhiteLabelRequest(BaseModel):
     email: str | None = Field(None, description="Payer's email address")
     order_id: str | None = Field(
         None,
-        description="Unique order ID for reference",
-        serialization_alias="orderId",
+        description="Unique order ID",
     )
     description: str | None = Field(None, description="Additional information")
     callback_url: str | None = Field(
         None,
-        description="URL for payment notifications",
-        serialization_alias="callbackUrl",
+        description="Callback notification URL",
+    )
+    return_url: str | None = Field(
+        None,
+        description="Redirect URL",
     )
     under_paid_cover: float | None = Field(
         None,
         ge=0,
         le=60,
-        description="Acceptable inaccuracy in payment (0-60.00)",
-        serialization_alias="underPaidCover",
+        description="Acceptable inaccuracy (0-60%)",
     )
     fee_paid_by_payer: int | None = Field(
         None,
-        ge=0,
-        le=1,
-        description="Whether payer covers invoice commission (1) or merchant does (0)",
-        serialization_alias="feePaidByPayer",
+        description="Fee paid by payer (1) or merchant (0)",
     )
     life_time: int | None = Field(
         None,
         ge=15,
-        le=2880,
-        description="Expiration time in minutes (15-2880)",
-        serialization_alias="lifeTime",
+        description="Expiration time in minutes",
     )
-
-
-class CreateWhiteLabelResponse(ResultResponse):
-    """Response model for white-label payment creation."""
-
-    track_id: str = Field(
-        ...,
-        description="Unique identifier for the payment session",
-        validation_alias="trackId",
-    )
-    amount: int | float = Field(..., description="Requested payment amount")
-    currency: str = Field(..., description="Requested payment currency")
-    pay_amount: int | float = Field(
-        ...,
-        description="Actual payment amount",
-        validation_alias="payAmount",
-    )
-    pay_currency: str = Field(
-        ...,
-        description="Actual payment currency",
-        validation_alias="payCurrency",
-    )
-    network: str = Field(..., description="Blockchain network")
-    address: str = Field(..., description="Generated cryptocurrency address")
-    callback_url: str | None = Field(
+    auto_withdrawal: bool | None = Field(
         None,
-        description="Callback URL",
-        validation_alias="callbackUrl",
+        description="Enable auto withdrawal",
     )
-    description: str | None = Field(None, description="Description")
-    email: str | None = Field(None, description="Email")
-    fee_paid_by_payer: float = Field(
-        ...,
-        description="Fee paid by payer setting",
-        validation_alias="feePaidByPayer",
-    )
-    life_time: int = Field(
-        ...,
-        description="Payment lifetime",
-        validation_alias="lifeTime",
-    )
-    order_id: str | None = Field(
+    sandbox: bool | None = Field(
         None,
-        description="Order ID",
-        validation_alias="orderId",
+        description="Enable sandbox mode",
     )
-    under_paid_cover: float = Field(
-        ...,
-        description="Underpaid cover setting",
-        validation_alias="underPaidCover",
-    )
+
+
+class WhiteLabelData(
+    TrackIdMixin,
+    AmountCurrencyMixin,
+    PaymentDetailsMixin,
+    AddressMixin,
+    BaseModel,
+):
+    """Data model for white-label response."""
+
     rate: float = Field(..., description="Exchange rate")
     expired_at: str = Field(
-        ...,
-        description="Expiration time",
-        validation_alias="expiredAt",
+        ..., description="Expiration time", validation_alias="expiredAt"
     )
     created_at: str = Field(
-        ...,
-        description="Creation time",
-        validation_alias="createdAt",
+        ..., description="Creation time", validation_alias="createdAt"
     )
-    qr_code: str = Field(
-        ...,
-        description="QR code image link",
-        validation_alias="QRCode",
-    )
+    qr_code: str = Field(..., description="QR code", validation_alias="QRCode")
+    pay_link: str = Field(..., description="Payment link", validation_alias="payLink")
+
+
+class CreateWhiteLabelResponse(DataResponse[WhiteLabelData]):
+    """Response model for white-label payment creation."""
 
 
 # Static wallet
@@ -228,21 +222,34 @@ class CreateStaticWalletRequest(BaseModel):
     callback_url: str | None = Field(
         None,
         description="URL for payment notifications",
-        serialization_alias="callbackUrl",
     )
     email: str | None = Field(None, description="Email address")
     order_id: str | None = Field(
         None,
-        description="Order ID for reference",
-        serialization_alias="orderId",
+        description="Order ID",
     )
-    description: str | None = Field(None, description="Additional information")
+    description: str | None = Field(None, description="Description")
+    auto_withdrawal: bool | None = Field(
+        None,
+        description="Enable auto withdrawal",
+    )
+    sandbox: bool | None = Field(
+        None,
+        description="Enable sandbox mode",
+    )
 
 
-class CreateStaticWalletResponse(ResultResponse):
+class StaticWalletData(AddressMixin, BaseModel):
+    """Data model for static wallet response."""
+
+    qr_code: str = Field(..., description="QR code", validation_alias="QRCode")
+    date: str = Field(..., description="Creation date")
+    network: str = Field(..., description="Network")
+    currency: str = Field(..., description="Currency")
+
+
+class CreateStaticWalletResponse(DataResponse[StaticWalletData]):
     """Response model for static wallet creation."""
-
-    address: str = Field(..., description="Generated static address")
 
 
 class RevokeStaticWalletRequest(BaseModel):
@@ -255,56 +262,34 @@ class RevokeStaticWalletResponse(ResultResponse):
     """Response model for static wallet revocation."""
 
 
-class StaticWallet(BaseModel):
+class StaticWallet(AddressMixin, BaseModel):
     """Model for static wallet information."""
 
-    track_id: str = Field(
-        ...,
-        description="Unique identifier",
-        serialization_alias="trackId",
-    )
-    address: str = Field(..., description="Static address")
+    currency: str = Field(..., description="Currency")
     network: str = Field(..., description="Blockchain network")
     callback_url: str | None = Field(
         None,
         description="Callback URL",
         validation_alias="callbackUrl",
     )
-    email: str | None = Field(None, description="Email")
-    order_id: str | None = Field(
-        None,
-        description="Order ID",
-        validation_alias="orderId",
+    auto_withdrawal: bool = Field(
+        ...,
+        description="Auto withdrawal status",
+        validation_alias="autoWithdrawal",
     )
-    description: str | None = Field(None, description="Description")
     date: str = Field(..., description="Creation timestamp")
+    status: str = Field(..., description="Status")
 
 
 class StaticWalletListRequest(BaseModel):
     """Request model for listing static wallets."""
 
-    track_id: str | None = Field(
-        None,
-        description="Filter by specific invoice ID",
-        serialization_alias="trackId",
-    )
     page: int | None = Field(1, ge=1, description="Page number")
     size: int | None = Field(10, ge=1, le=200, description="Records per page")
-    network: str | None = Field(None, description="Filter by blockchain network")
-    address: str | None = Field(None, description="Filter by address")
-    email: str | None = Field(None, description="Filter by email")
-    order_id: str | None = Field(
-        None,
-        description="Filter by order ID",
-        serialization_alias="orderId",
-    )
 
 
-class StaticWalletListResponse(ResultResponse):
+class StaticWalletListResponse(PaginatedResponse[StaticWallet]):
     """Response model for listing static wallets."""
-
-    data: list[StaticWallet] = Field(..., description="List of static wallets")
-    meta: dict[str, int] = Field(..., description="Pagination metadata")
 
 
 # Payment information
@@ -314,179 +299,60 @@ class PaymentInfoRequest(BaseModel):
     track_id: str = Field(
         ...,
         description="Unique identifier of the payment session",
-        serialization_alias="trackId",
     )
 
 
-class PaymentInfoResponse(ResultResponse):
-    """Response model for payment information."""
+class PaymentData(
+    TrackIdMixin,
+    AmountCurrencyMixin,
+    PaymentDetailsMixin,
+    AddressMixin,
+    BaseModel,
+):
+    """Data model for payment information."""
 
-    track_id: str = Field(
-        ...,
-        description="Unique identifier of the payment session",
-        validation_alias="trackId",
-    )
-    status: PaymentStatus = Field(..., description="Current status of the payment")
-    type: str = Field(..., description="Invoice type")
-    amount: str = Field(..., description="Total payment amount")
-    currency: str = Field(..., description="Payment currency")
-    pay_amount: str = Field(
-        ...,
-        description="Actual amount paid",
-        validation_alias="payAmount",
-    )
-    pay_currency: str = Field(
-        ...,
-        description="Currency in which payment was made",
-        validation_alias="payCurrency",
-    )
-    network: str = Field(..., description="Blockchain network")
-    address: str = Field(..., description="Payment address")
-    tx_id: str | None = Field(
-        None,
-        description="Transaction ID",
-        validation_alias="txID",
-    )
-    email: str | None = Field(None, description="Customer email")
-    order_id: str | None = Field(
-        None,
-        description="Order ID",
-        validation_alias="orderId",
-    )
+    # Note: PaymentDetailsMixin has pay_amount, pay_currency, network.
+    # PaymentData also has fee, status, tx_hash, etc.
+
+    fee: float = Field(..., description="Fee amount")
+    status: str = Field(..., description="Payment status")
+    tx_hash: str | None = Field(None, description="Transaction hash")
     description: str | None = Field(None, description="Description")
-    fee_paid_by_payer: int = Field(
-        ...,
-        description="Fee paid by payer setting",
-        validation_alias="feePaidByPayer",
-    )
-    under_paid_cover: int = Field(
-        ...,
-        description="Underpaid cover setting",
-        validation_alias="underPaidCover",
-    )
-    date: str = Field(..., description="Creation time")
-    pay_date: str | None = Field(
-        None,
-        description="Payment time",
-        validation_alias="payDate",
-    )
+    internal: bool = Field(..., description="Internal transaction flag")
+    memo: str | None = Field(None, description="Memo")
+    date: str = Field(..., description="Date timestamp")
+    type: str | None = Field(None, description="Payment type")
+
+
+class PaymentInfoResponse(DataResponse[PaymentData]):
+    """Response model for payment information."""
 
 
 # Payment history
 class PaymentHistoryRequest(BaseModel):
     """Request model for getting payment history."""
 
-    order_by: OrderDirection | None = Field(
-        OrderDirection.DESC,
-        description="Sort order",
-        serialization_alias="orderBy",
-    )
+    status: str | None = Field(None, description="Filter by status")
+    type: str | None = Field(None, description="Filter by payment type")
+    currency: str | None = Field(None, description="Filter by currency")
+    network: str | None = Field(None, description="Filter by network")
+    from_amount: float | None = Field(None, description="Min amount")
+    to_amount: float | None = Field(None, description="Max amount")
+    from_date: int | None = Field(None, description="Start date (unix)")
+    to_date: int | None = Field(None, description="End date (unix)")
     sort_by: SortField | None = Field(
         SortField.CREATE_DATE,
         description="Sort field",
-        serialization_alias="sortBy",
     )
-    track_id: str | None = Field(
-        None,
-        description="Filter by specific invoice ID",
-        serialization_alias="trackId",
+    sort_type: OrderDirection | None = Field(
+        OrderDirection.DESC,
+        description="Sort direction",
     )
+    size: int | None = Field(10, ge=1, le=200, description="Page size")
     page: int | None = Field(1, ge=1, description="Page number")
-    size: int | None = Field(10, ge=1, le=200, description="Records per page")
-    order_id: str | None = Field(
-        None,
-        description="Filter by order ID",
-        serialization_alias="orderId",
-    )
-    status: PaymentStatus | None = Field(None, description="Filter by status")
-    fee_paid_by_payer: int | None = Field(
-        None,
-        ge=0,
-        le=1,
-        description="Filter by fee paid setting",
-        serialization_alias="feePaidByPayer",
-    )
-    type: PaymentType | None = Field(None, description="Filter by payment type")
-    network: str | None = Field(None, description="Filter by blockchain network")
-    pay_currency: str | None = Field(
-        None,
-        description="Filter by payment currency",
-        serialization_alias="payCurrency",
-    )
-    currency: str | None = Field(None, description="Filter by currency")
-    to_amount: float | None = Field(
-        None,
-        description="Filter by maximum amount",
-        serialization_alias="toAmount",
-    )
-    from_amount: float | None = Field(
-        None,
-        description="Filter by minimum amount",
-        serialization_alias="fromAmount",
-    )
-    to_date: int | str | None = Field(
-        None,
-        description="End date for filtering (unix timestamp)",
-        serialization_alias="toDate",
-    )
-    from_date: int | str | None = Field(
-        None,
-        description="Start date for filtering (unix timestamp)",
-        serialization_alias="fromDate",
-    )
-    address: str | None = Field(None, description="Filter by address")
-    tx_id: str | None = Field(
-        None,
-        description="Filter by transaction hash",
-        serialization_alias="txID",
-    )
 
 
-class Payment(BaseModel):
-    """Model for payment information in history."""
-
-    track_id: str = Field(
-        ...,
-        description="Unique identifier",
-        validation_alias="trackId",
-    )
-    status: PaymentStatus = Field(..., description="Payment status")
-    type: str = Field(..., description="Payment type")
-    amount: str = Field(..., description="Payment amount")
-    currency: str = Field(..., description="Currency")
-    pay_amount: str | None = Field(
-        None,
-        description="Actual amount paid",
-        validation_alias="payAmount",
-    )
-    pay_currency: str | None = Field(
-        None,
-        description="Payment currency",
-        validation_alias="payCurrency",
-    )
-    network: str | None = Field(None, description="Blockchain network")
-    address: str | None = Field(None, description="Payment address")
-    tx_id: str | None = Field(
-        None,
-        description="Transaction ID",
-        validation_alias="txID",
-    )
-    email: str | None = Field(None, description="Email")
-    order_id: str | None = Field(
-        None,
-        description="Order ID",
-        validation_alias="orderId",
-    )
-    description: str | None = Field(None, description="Description")
-    date: str = Field(..., description="Creation timestamp")
-    pay_date: str | None = Field(
-        None,
-        description="Payment timestamp",
-        validation_alias="payDate",
-    )
-
-
-class PaymentHistoryResponse(PaginatedResponse[Payment]):
+class PaymentHistoryResponse(PaginatedResponse[PaymentData]):
     """Response model for payment history."""
 
 
@@ -495,7 +361,14 @@ class AcceptedCoinsRequest(BaseModel):
     """Request model for getting accepted coins."""
 
 
-class AcceptedCoinsResponse(ResultResponse):
-    """Response model for accepted coins."""
+class AcceptedCoin(BaseModel):
+    """Model for accepted coin."""
 
-    allowed: list[str] = Field(..., description="List of accepted cryptocurrencies")
+    symbol: str = Field(..., description="Currency symbol")
+    network: str = Field(..., description="Network")
+    min_amount: float = Field(..., description="Minimum amount")
+    max_amount: float = Field(..., description="Maximum amount")
+
+
+class AcceptedCoinsResponse(DataResponse[list[AcceptedCoin]]):
+    """Response model for accepted coins."""

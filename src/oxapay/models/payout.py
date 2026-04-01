@@ -1,20 +1,30 @@
 """Models for OxaPay Payout API."""
 
-from datetime import datetime
 from enum import Enum
 
 from pydantic import BaseModel, Field
 
-from .base import OrderDirection, PaginatedResponse, ResultResponse, SortField
+from .base import OrderDirection, PaginatedResponse, SortField
+from .common import (
+    AddressMixin,
+    AmountCurrencyMixin,
+    DataResponse,
+    TrackIdMixin,
+)
 
 
 class PayoutStatus(str, Enum):
     """Payout status enum."""
 
-    PROCESSING = "Processing"
-    CONFIRMING = "Confirming"
-    COMPLETE = "Complete"
-    REJECTED = "Rejected"
+    PROCESSING = "processing"
+    PENDING = "pending"
+    CONFIRMING = "confirming"
+    CONFIRMED = "confirmed"
+    COMPLETE = (
+        "complete"  # Keeping for backward compat if needed, but docs say confirmed
+    )
+    REJECTED = "rejected"
+    CANCELED = "canceled"
 
 
 class PayoutType(str, Enum):
@@ -31,24 +41,34 @@ class CreatePayoutRequest(BaseModel):
     amount: float = Field(..., description="Amount of cryptocurrency to send")
     currency: str = Field(..., description="Cryptocurrency symbol")
     network: str | None = Field(None, description="Blockchain network")
-    memo: str | None = Field(None, description="Memo for networks that support it")
     callback_url: str | None = Field(
         None,
         description="URL for payout notifications",
-        serialization_alias="callbackUrl",
     )
     description: str | None = Field(None, description="Additional information")
 
 
-class CreatePayoutResponse(ResultResponse):
-    """Response model for payout creation."""
+class PayoutData(
+    TrackIdMixin,
+    AmountCurrencyMixin,
+    AddressMixin,
+    BaseModel,
+):
+    """Data model for payout information."""
 
-    track_id: str = Field(
-        ...,
-        description="Unique identifier for the payout",
-        validation_alias="trackId",
-    )
-    status: PayoutStatus = Field(..., description="Current status of the payout")
+    network: str | None = Field(None, description="Blockchain network")
+    status: str = Field(..., description="Current status")
+    tx_hash: str | None = Field(None, description="Transaction hash")
+    description: str | None = Field(None, description="Description")
+    date: str = Field(..., description="Creation timestamp")
+    type: str | None = Field(None, description="Payout type")
+    fee: float | None = Field(None, description="Transaction fee")
+    internal: bool | None = Field(None, description="Internal transaction flag")
+    memo: str | None = Field(None, description="Memo")
+
+
+class CreatePayoutResponse(DataResponse[PayoutData]):
+    """Response model for payout creation."""
 
 
 class PayoutInfoRequest(BaseModel):
@@ -57,94 +77,35 @@ class PayoutInfoRequest(BaseModel):
     track_id: str = Field(
         ...,
         description="Unique identifier of the payout",
-        serialization_alias="trackId",
     )
 
 
-class PayoutInfoResponse(ResultResponse):
+class PayoutInfoResponse(DataResponse[PayoutData]):
     """Response model for payout information."""
-
-    track_id: str = Field(
-        ...,
-        description="Unique identifier",
-        validation_alias="trackId",
-    )
-    address: str = Field(..., description="Recipient's address")
-    currency: str = Field(..., description="Cryptocurrency symbol")
-    network: str = Field(..., description="Blockchain network")
-    amount: str = Field(..., description="Payout amount")
-    fee: str = Field(..., description="Transaction fee")
-    status: PayoutStatus = Field(..., description="Current status")
-    type: PayoutType = Field(..., description="Payout type")
-    tx_id: str | None = Field(
-        None,
-        description="Transaction ID",
-        validation_alias="txID",
-    )
-    date: str = Field(..., description="Creation timestamp")
-    description: str | None = Field(None, description="Description")
 
 
 class PayoutHistoryRequest(BaseModel):
     """Request model for getting payout history."""
 
-    order_by: OrderDirection | None = Field(
-        OrderDirection.DESC,
-        description="Sort order",
-        serialization_alias="orderBy",
-    )
+    status: str | None = Field(None, description="Filter by status")
+    type: str | None = Field(None, description="Filter by type")
+    currency: str | None = Field(None, description="Filter by currency")
+    network: str | None = Field(None, description="Filter by network")
+    from_amount: float | None = Field(None, description="Min amount")
+    to_amount: float | None = Field(None, description="Max amount")
+    from_date: int | None = Field(None, description="Start date (unix)")
+    to_date: int | None = Field(None, description="End date (unix)")
     sort_by: SortField | None = Field(
         SortField.CREATE_DATE,
         description="Sort field",
-        serialization_alias="sortBy",
     )
+    sort_type: OrderDirection | None = Field(
+        OrderDirection.DESC,
+        description="Sort direction",
+    )
+    size: int | None = Field(10, ge=1, le=200, description="Page size")
     page: int | None = Field(1, ge=1, description="Page number")
-    size: int | None = Field(10, ge=1, le=200, description="Records per page")
-    status: PayoutStatus | None = Field(None, description="Filter by status")
-    type: PayoutType | None = Field(None, description="Filter by type")
-    network: str | None = Field(None, description="Filter by network")
-    currency: str | None = Field(None, description="Filter by currency")
-    to_amount: str | None = Field(
-        None,
-        description="Maximum amount",
-        serialization_alias="toAmount",
-    )
-    from_amount: str | None = Field(
-        None,
-        description="Minimum amount",
-        serialization_alias="fromAmount",
-    )
-    to_date: datetime | None = Field(
-        None,
-        description="End date",
-        serialization_alias="toDate",
-    )
-    from_date: datetime | None = Field(
-        None,
-        description="Start date",
-        serialization_alias="fromDate",
-    )
 
 
-class Payout(BaseModel):
-    """Model for payout information in history."""
-
-    id: str = Field(..., description="Unique identifier")
-    address: str = Field(..., description="Recipient's address")
-    currency: str = Field(..., description="Cryptocurrency symbol")
-    network: str = Field(..., description="Blockchain network")
-    amount: str = Field(..., description="Payout amount")
-    fee: str = Field(..., description="Transaction fee")
-    status: PayoutStatus = Field(..., description="Current status")
-    type: PayoutType = Field(..., description="Payout type")
-    tx_id: str | None = Field(
-        None,
-        description="Transaction ID",
-        validation_alias="txID",
-    )
-    date: datetime = Field(..., description="Creation timestamp")
-    description: str | None = Field(None, description="Description")
-
-
-class PayoutHistoryResponse(PaginatedResponse[Payout]):
+class PayoutHistoryResponse(PaginatedResponse[PayoutData]):
     """Response model for payout history."""

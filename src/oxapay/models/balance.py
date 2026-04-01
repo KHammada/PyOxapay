@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel, Field
 
-from .base import ResultResponse
+from .common import DataResponse
 
 
 class AccountBalanceRequest(BaseModel):
@@ -14,7 +14,12 @@ class AccountBalanceRequest(BaseModel):
     )
 
 
-class AccountBalanceResponse(ResultResponse):
-    """Response model for account balance."""
+class BalanceInfo(BaseModel):
+    """Model for balance information."""
 
-    data: dict[str, str] = Field(..., description="Balances for each currency")
+    balance: str = Field(..., description="Balance amount")
+    symbol: str = Field(..., description="Currency symbol")
+
+
+class AccountBalanceResponse(DataResponse[dict[str, BalanceInfo]]):
+    """Response model for account balance."""

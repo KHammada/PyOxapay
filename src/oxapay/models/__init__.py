@@ -3,16 +3,16 @@
 from .balance import AccountBalanceRequest, AccountBalanceResponse
 from .base import OrderDirection, PaginatedResponse, ResultResponse, SortField
 from .exchange import (
-    ExchangeCalculateRequest,
-    ExchangeCalculateResponse,
-    ExchangeHistoryRequest,
-    ExchangeHistoryResponse,
-    ExchangePairsResponse,
-    ExchangeRateRequest,
-    ExchangeRateResponse,
-    ExchangeRequestRequest,
-    ExchangeRequestResponse,
-    ExchangeType,
+    SwapCalculateRequest,
+    SwapCalculateResponse,
+    SwapHistoryRequest,
+    SwapHistoryResponse,
+    SwapPairsResponse,
+    SwapRateRequest,
+    SwapRateResponse,
+    SwapRequest,
+    SwapResponse,
+    SwapType,
 )
 from .merchant import (
     AcceptedCoinsRequest,
@@ -45,10 +45,11 @@ from .payout import (
     PayoutType,
 )
 from .system import (
+    NetworksResponse,
     PriceResponse,
     SupportedCurrenciesResponse,
-    SupportedFiatCurrenciesResponse,
-    SupportedNetworksResponse,
+    SupportedFiatsResponse,
+    SystemStatusResponse,
 )
 
 __all__ = [  # noqa: RUF022
@@ -88,20 +89,21 @@ __all__ = [  # noqa: RUF022
     # Balance models
     "AccountBalanceRequest",
     "AccountBalanceResponse",
-    # Exchange models
-    "ExchangeRateRequest",
-    "ExchangeRateResponse",
-    "ExchangeCalculateRequest",
-    "ExchangeCalculateResponse",
-    "ExchangePairsResponse",
-    "ExchangeRequestRequest",
-    "ExchangeRequestResponse",
-    "ExchangeHistoryRequest",
-    "ExchangeHistoryResponse",
-    "ExchangeType",
+    # Swap models
+    "SwapRateRequest",
+    "SwapRateResponse",
+    "SwapCalculateRequest",
+    "SwapCalculateResponse",
+    "SwapPairsResponse",
+    "SwapRequest",
+    "SwapResponse",
+    "SwapHistoryRequest",
+    "SwapHistoryResponse",
+    "SwapType",
     # System models
     "SupportedCurrenciesResponse",
-    "SupportedFiatCurrenciesResponse",
-    "SupportedNetworksResponse",
+    "SupportedFiatsResponse",
+    "NetworksResponse",
+    "SystemStatusResponse",
     "PriceResponse",
 ]

@@ -6,6 +6,8 @@ from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel, Field, model_validator
 
+from .common import BaseResponse
+
 T = TypeVar("T")
 
 
@@ -52,27 +54,29 @@ class TimestampModelMixin:
         return data
 
 
-class ResultResponse(BaseModel):
-    """Base response with result code and message."""
+class ResultResponse(BaseResponse):
+    """Base response for successful operations returning data.
 
-    result: int = Field(
-        ...,
-        description="The result code indicates the success or failure of the request",
+    Deprecated: Use DataResponse[T] directly.
+    """
+
+
+class PaginatedData(BaseModel, Generic[T]):
+    """Data structure for paginated responses."""
+
+    items: list[T] = Field(
+        ..., description="The list of items", validation_alias="list"
     )
-    message: str = Field(
-        ...,
-        description="A message providing additional information about the result",
+    meta: dict[str, int] | None = Field(
+        None,
+        description="Pagination metadata (page, last_page, total)",
     )
 
 
-class PaginatedResponse(ResultResponse, Generic[T]):
+class PaginatedResponse(BaseResponse, Generic[T]):
     """Base model for paginated responses."""
 
-    data: list[T] = Field(..., description="The paginated data")
-    meta: dict[str, int] = Field(
-        ...,
-        description="Pagination metadata (size, page, pages, total)",
-    )
+    data: PaginatedData[T] = Field(..., description="The paginated data container")
 
 
 class OrderDirection(str, Enum):

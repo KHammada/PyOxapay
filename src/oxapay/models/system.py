@@ -1,10 +1,8 @@
 """Models for OxaPay System API."""
 
-from typing import Any
-
 from pydantic import BaseModel, Field
 
-from .base import ResultResponse
+from .common import DataResponse
 
 
 class NetworkInfo(BaseModel):
@@ -12,30 +10,29 @@ class NetworkInfo(BaseModel):
 
     network: str = Field(..., description="Network identifier")
     name: str = Field(..., description="Network name")
-    min_confirm: int = Field(
-        ...,
+    required_confirmations: int | None = Field(
+        None,
         description="Minimum confirmations required",
-        validation_alias="minConfirm",
     )
-    withdraw_fee: float = Field(
-        ...,
+    withdraw_fee: float | None = Field(
+        None,
         description="Withdrawal fee",
-        validation_alias="withdrawFee",
     )
-    withdraw_min: float = Field(
-        ...,
+    withdraw_min: float | None = Field(
+        None,
         description="Minimum withdrawal amount",
-        validation_alias="withdrawMin",
     )
-    deposit_min: float = Field(
-        ...,
+    deposit_min: float | None = Field(
+        None,
         description="Minimum deposit amount",
-        validation_alias="depositMin",
     )
-    static_fixed_fee: float = Field(
-        ...,
-        description="Static fixed fee",
-        validation_alias="staticFixedFee",
+    static_fixed_fee: float | None = Field(
+        None,
+        description="Fixed fee for static address",
+    )
+    keys: list[str] | None = Field(
+        None,
+        description="List of required keys",
     )
 
 
@@ -44,21 +41,15 @@ class CurrencyInfo(BaseModel):
 
     symbol: str = Field(..., description="Currency symbol")
     name: str = Field(..., description="Currency name")
-    status: bool = Field(..., description="Currency status")
-    network_list: dict[str, NetworkInfo] = Field(
+    status: bool = Field(..., description="Whether the currency is active")
+    networks: dict[str, NetworkInfo] = Field(
         ...,
         description="Available networks",
-        validation_alias="networkList",
     )
 
 
-class SupportedCurrenciesResponse(ResultResponse):
+class SupportedCurrenciesResponse(DataResponse[dict[str, CurrencyInfo]]):
     """Response model for supported currencies."""
-
-    data: dict[str, CurrencyInfo] = Field(
-        ...,
-        description="Supported currencies information",
-    )
 
 
 class FiatCurrencyInfo(BaseModel):
@@ -66,33 +57,34 @@ class FiatCurrencyInfo(BaseModel):
 
     symbol: str = Field(..., description="Currency symbol")
     name: str = Field(..., description="Currency name")
-    price: str = Field(..., description="Current price")
-    display_precision: str = Field(
-        ...,
-        description="Display precision",
-        validation_alias="displayPrecision",
+    price: float = Field(..., description="Current price")
+    display_precision: float | None = Field(
+        None,
+        description="Decimal precision used when displaying the currency",
     )
 
 
-class SupportedFiatCurrenciesResponse(ResultResponse):
+class SupportedFiatsResponse(DataResponse[dict[str, FiatCurrencyInfo]]):
     """Response model for supported fiat currencies."""
 
-    data: dict[str, FiatCurrencyInfo] = Field(
-        ...,
-        description="Supported fiat currencies information",
-    )
 
-
-class SupportedNetworksResponse(ResultResponse):
-    """Response model for supported networks."""
-
-    data: list[str] = Field(..., description="List of supported network names")
-
-
-class PriceResponse(ResultResponse):
+class PriceResponse(DataResponse[dict[str, float]]):
     """Response model for cryptocurrency prices."""
 
-    data: dict[str, Any] = Field(
+
+class SystemStatusResponse(DataResponse[dict[str, str]]):
+    """Response model for system status."""
+
+
+class NetworksData(BaseModel):
+    """Model for networks list data."""
+
+    networks: list[str] = Field(
         ...,
-        description="Current prices of supported cryptocurrencies",
+        description="Array of network names",
+        validation_alias="list",
     )
+
+
+class NetworksResponse(DataResponse[NetworksData]):
+    """Response model for supported networks."""
