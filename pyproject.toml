@@ -34,7 +34,10 @@ classifiers = [
 
 
 [project.optional-dependencies]
-dev = ["ipython>=8.34.0"]
+dev = [
+    "ipython>=8.34.0",
+    "pytest>=9.0.3",
+]
 webhook = ["fastapi>=0.115.11", "uvicorn[standard]>=0.34.0"]
 
 [build-system]

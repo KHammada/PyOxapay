@@ -290,7 +290,7 @@ class WebhookRouter:
             hashlib.sha512,
         ).hexdigest()
 
-        return calculated_hmac == hmac_header
+        return hmac.compare_digest(calculated_hmac, hmac_header)
 
     def _raise_api_key_error(self, event_type: str) -> None:
         detail = (

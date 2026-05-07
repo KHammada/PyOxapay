@@ -18,12 +18,13 @@ async def check_payment_status(track_id: str) -> None:
             print(f"Status: {payment.data.status}")
             print(f"Amount: {payment.data.amount} {payment.data.currency}")
 
-            if payment.data.status == "Paid":
-                print(f"Payment completed at: {payment.data.pay_date}")
-                print(f"Transaction ID: {payment.data.tx_id}")
-            elif payment.data.status == "Expired":
+            status = payment.data.status.lower()
+            if status == "paid":
+                print(f"Payment completed at: {payment.data.date}")
+                print(f"Transaction ID: {payment.data.tx_hash}")
+            elif status == "expired":
                 print("Payment has expired")
-            elif payment.data.status in ["New", "Waiting", "Confirming"]:
+            elif status in {"new", "waiting", "confirming"}:
                 print("Payment is still in progress")
 
         except OxaPayError as e:
