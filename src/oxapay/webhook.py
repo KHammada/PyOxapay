@@ -294,9 +294,9 @@ class WebhookRouter:
 
     def _raise_api_key_error(self, event_type: str) -> None:
         detail = (
-            "Merchant API key not configured"
-            if event_type == "payment"
-            else "Payout API key not configured"
+            "Payout API key not configured"
+            if event_type == "payout"
+            else "Merchant API key not configured"
         )
         raise HTTPException(status_code=500, detail=detail)
 
@@ -407,7 +407,7 @@ class WebhookRouter:
             logger.exception("Error processing webhook")
             raise HTTPException(
                 status_code=500,
-                detail=f"Error processing webhook: {e!s}",
+                detail="Error processing webhook",
             ) from e
 
     async def _call_callback(
