@@ -167,8 +167,8 @@ class OxaPayClient:
                     and response_data["status"] != self.SUCCESS_RESULT_CODE
                 ):
                     error_msg = response_data.get("message", "Unknown error")
-                    if "error" in response_data and response_data["error"]:
-                        error_details = response_data["error"]
+                    error_details = response_data.get("error")
+                    if error_details:
                         if (
                             isinstance(error_details, dict)
                             and "message" in error_details
@@ -223,7 +223,7 @@ class OxaPayClient:
             hashlib.sha512,
         ).hexdigest()
 
-        return calculated_hmac == signature
+        return hmac.compare_digest(calculated_hmac, signature)
 
     # Merchant API Methods
 
@@ -376,24 +376,6 @@ class OxaPayClient:
             msg = "Merchant API key is required"
             raise ValueError(msg)
 
-        # Assuming the API key is passed as a query param or header?
-        # Docs say for GET /payment/{trackId}:
-        # No reference to API key in params in current docs reading?
-        # Wait. "Merchant API Key" section says "Merchant API Key for /payment/*"
-        # Usually checking `data.txt`:
-        # Line 801 (Get Payment Info Request): No parameters listed.
-        # But authentication usually requires key.
-        # Let's check common patterns.
-        # Line 323 (White Label Request) has `merchant` param.
-        # Line 81 (Request Invoice) has `merchant` param.
-        # Line 683 (Static Address List) has `merchant` param ? No, line 683 says `merchant` is required in params.
-        # Line 801 doesn't list `merchant`. But it's strange if it's open.
-        # Maybe it's not needed if trackId is unique global? But privacy?
-        # I will assume `merchant` key might be needed as query param if strict auth, OR it's public.
-        # Actually Line 1395 (Payment History) requires `merchant` param.
-        # So I will add `merchant` generic param to GET requests if not specified?
-        # Let's add it to params.
-
         return await self._request(
             "GET",
             f"/payment/{track_id}",
@@ -439,10 +421,6 @@ class OxaPayClient:
             msg = "Merchant API key is required"
             raise ValueError(msg)
 
-        # No merchant key required apparently? Docs says line 410.
-        # But if it's under Merchant API section...
-        # Line 417 "Parameters: None".
-        # I'll try without key.
         return await self._request(
             "GET",
             "/payment/accepted-currencies",
