@@ -19,7 +19,7 @@ async def create_invoice() -> None:
             email="customer@example.com",
             callback_url="https://your-site.com/oxapay-callback",
             return_url="https://your-site.com/thank-you",
-            life_time=60,  # 60 minutes expiration
+            lifetime=60,  # 60 minutes expiration
             fee_paid_by_payer=1,  # Customer pays the transaction fee
         )
 

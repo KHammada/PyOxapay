@@ -6,10 +6,7 @@ from pydantic import BaseModel, Field
 
 from .base import OrderDirection, PaginatedResponse, SortField
 from .common import (
-    AddressMixin,
-    AmountCurrencyMixin,
     DataResponse,
-    TrackIdMixin,
 )
 
 
@@ -45,29 +42,35 @@ class CreatePayoutRequest(BaseModel):
         None,
         description="URL for payout notifications",
     )
+    memo: str | None = Field(None, description="Memo / tag for supported networks")
     description: str | None = Field(None, description="Additional information")
 
 
-class PayoutData(
-    TrackIdMixin,
-    AmountCurrencyMixin,
-    AddressMixin,
-    BaseModel,
-):
+class CreatePayoutData(BaseModel):
+    """Data returned when a payout is created."""
+
+    track_id: str = Field(..., description="Payout track ID")
+    status: str = Field(..., description="Payout status")
+
+
+class PayoutData(BaseModel):
     """Data model for payout information."""
 
+    track_id: str = Field(..., description="Payout track ID")
+    address: str = Field(..., description="Recipient address")
+    currency: str = Field(..., description="Currency symbol")
     network: str | None = Field(None, description="Blockchain network")
+    amount: float = Field(..., description="Payout amount")
+    fee: float | None = Field(None, description="Processing fee")
     status: str = Field(..., description="Current status")
     tx_hash: str | None = Field(None, description="Transaction hash")
     description: str | None = Field(None, description="Description")
-    date: str = Field(..., description="Creation timestamp")
-    type: str | None = Field(None, description="Payout type")
-    fee: float | None = Field(None, description="Transaction fee")
     internal: bool | None = Field(None, description="Internal transaction flag")
     memo: str | None = Field(None, description="Memo")
+    date: int = Field(..., description="Creation date (unix)")
 
 
-class CreatePayoutResponse(DataResponse[PayoutData]):
+class CreatePayoutResponse(DataResponse[CreatePayoutData]):
     """Response model for payout creation."""
 
 

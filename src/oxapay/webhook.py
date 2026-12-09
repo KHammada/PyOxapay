@@ -1,13 +1,15 @@
 """FastAPI integration for OxaPay webhook handling."""
 
+import asyncio
 import hashlib
 import hmac
+import inspect
 import json
 import logging
 from collections.abc import Callable
 from collections.abc import Callable as CallableType
 from datetime import datetime
-from typing import Any, TypeVar
+from typing import Any, NoReturn, TypeVar
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -66,10 +68,12 @@ class PaymentWebhookEvent(WebhookEvent):
     # though they will eventually be removed.
     @property
     def price(self) -> float | None:
+        """Alias of ``amount``."""
         return self.amount
 
     @property
     def tx_id(self) -> str | None:
+        """First transaction hash, if any."""
         if self.txs and len(self.txs) > 0:
             return self.txs[0].tx_hash
         return None
@@ -92,6 +96,7 @@ class PayoutWebhookEvent(WebhookEvent):
 
     @property
     def tx_id(self) -> str | None:
+        """Transaction hash."""
         return self.tx_hash
 
     class Config:  # noqa: D106
@@ -292,7 +297,7 @@ class WebhookRouter:
 
         return hmac.compare_digest(calculated_hmac, hmac_header)
 
-    def _raise_api_key_error(self, event_type: str) -> None:
+    def _raise_api_key_error(self, event_type: str) -> NoReturn:
         detail = (
             "Payout API key not configured"
             if event_type == "payout"
@@ -300,13 +305,13 @@ class WebhookRouter:
         )
         raise HTTPException(status_code=500, detail=detail)
 
-    def _raise_unknown_event_type(self, event_type: str) -> None:
+    def _raise_unknown_event_type(self, event_type: str) -> NoReturn:
         raise HTTPException(
             status_code=400,
             detail=f"Unknown event type: {event_type}",
         )
 
-    def _raise_invalid_signature(self) -> None:
+    def _raise_invalid_signature(self) -> NoReturn:
         raise HTTPException(status_code=401, detail="Invalid signature")
 
     def _parse_webhook_data(
@@ -315,7 +320,7 @@ class WebhookRouter:
         event_model: type[WebhookEventType],
     ) -> WebhookEventType:
         try:
-            return event_model.parse_obj(data)
+            return event_model.model_validate(data)
         except Exception as e:
             raise HTTPException(
                 status_code=400,
@@ -359,8 +364,10 @@ class WebhookRouter:
             data = json.loads(body)
             event_type = data.get("type")
 
+            handler: Callable[[Any], None]
             # Determine API key and event model based on event type
-            # Payment types: invoice, white_label, static_address, payment_link, donation
+            # Payment types: invoice, white_label, static_address,
+            # payment_link, donation
             if event_type in (
                 "invoice",
                 "white_label",
@@ -387,7 +394,7 @@ class WebhookRouter:
                 self._raise_invalid_signature()
 
             # Parse and validate the webhook data
-            event = self._parse_webhook_data(data, event_model)
+            event: Any = self._parse_webhook_data(data, event_model)
 
             # Handle the event
             handler(event)
@@ -416,8 +423,6 @@ class WebhookRouter:
         event: WebhookEventType,
     ) -> None:
         try:
-            import inspect
-
             if inspect.iscoroutinefunction(callback):
                 await callback(event)
             else:
@@ -438,8 +443,6 @@ class WebhookRouter:
             event: The webhook event to pass to the callback
 
         """
-        import asyncio
-
         try:
             asyncio.create_task(self._call_callback(callback, event))  # noqa: RUF006
         except RuntimeError:

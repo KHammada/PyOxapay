@@ -31,7 +31,6 @@ class TrackIdMixin(BaseModel):
     track_id: str = Field(
         ...,
         description="Unique identifier",
-        validation_alias="trackId",
     )
 
 
@@ -48,12 +47,10 @@ class PaymentDetailsMixin(BaseModel):
     pay_amount: float | None = Field(
         None,
         description="Payment amount in payment currency",
-        validation_alias="payAmount",
     )
     pay_currency: str | None = Field(
         None,
         description="Payment currency symbol",
-        validation_alias="payCurrency",
     )
     network: str | None = Field(None, description="Blockchain network")
 

@@ -2,9 +2,8 @@
 
 import asyncio
 import types
-from collections.abc import Callable
-from functools import wraps
-from typing import TypeVar
+from collections.abc import Coroutine
+from typing import Any, TypeVar
 
 from .client import OxaPayClient
 from .models.balance import AccountBalanceResponse
@@ -30,6 +29,8 @@ from .models.merchant import (
     PaymentHistoryRequest,
     PaymentHistoryResponse,
     PaymentInfoResponse,
+    PaymentStatsRequest,
+    PaymentStatsResponse,
     RevokeStaticWalletRequest,
     RevokeStaticWalletResponse,
     StaticWalletListRequest,
@@ -52,29 +53,22 @@ from .models.system import (
 T = TypeVar("T")
 
 
-def sync_wrapper(func: Callable[..., T]) -> Callable[..., T]:
-    """Convert an async function to a sync function.
-
-    Args:
-        func: The async function to convert
-
-    Returns:
-        A synchronous wrapper that runs the async function in an event loop
-
-    """
-
-    @wraps(func)
-    def wrapper(*args: object, **kwargs: object) -> T:
-        try:
-            loop = asyncio.get_event_loop()
-        except RuntimeError:
-            # If there's no event loop in the current thread, create one
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-
-        return loop.run_until_complete(func(*args, **kwargs))
-
-    return wrapper
+def _run(coro: Coroutine[Any, Any, T]) -> T:
+    """Run a coroutine to completion from synchronous code."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        pass
+    else:
+        coro.close()
+        msg = "Sync client cannot run inside an event loop; use OxaPayClient instead"
+        raise RuntimeError(msg)
+    try:
+        loop = asyncio.get_event_loop()
+    except RuntimeError:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+    return loop.run_until_complete(coro)
 
 
 class SyncOxaPayClient:
@@ -103,7 +97,7 @@ class SyncOxaPayClient:
             general_api_key=general_api_key,
         )
 
-    def __enter__(self) -> "SyncOxaPayClient":
+    def __enter__(self) -> "SyncOxaPayClient":  # noqa: PYI034
         """Enter context manager.
 
         Returns:
@@ -129,7 +123,6 @@ class SyncOxaPayClient:
 
     # Merchant API Methods
 
-    @sync_wrapper
     def create_invoice(
         self,
         request: CreateInvoiceRequest,
@@ -143,9 +136,8 @@ class SyncOxaPayClient:
             Invoice creation response
 
         """
-        return self._async_client.create_invoice(request)
+        return _run(self._async_client.create_invoice(request))
 
-    @sync_wrapper
     def create_white_label(
         self,
         request: CreateWhiteLabelRequest,
@@ -159,9 +151,8 @@ class SyncOxaPayClient:
             White-label payment response
 
         """
-        return self._async_client.create_white_label(request)
+        return _run(self._async_client.create_white_label(request))
 
-    @sync_wrapper
     def create_static_wallet(
         self,
         request: CreateStaticWalletRequest,
@@ -175,9 +166,8 @@ class SyncOxaPayClient:
             Static wallet creation response
 
         """
-        return self._async_client.create_static_wallet(request)
+        return _run(self._async_client.create_static_wallet(request))
 
-    @sync_wrapper
     def revoke_static_wallet(
         self,
         request: RevokeStaticWalletRequest,
@@ -191,9 +181,8 @@ class SyncOxaPayClient:
             Revocation response
 
         """
-        return self._async_client.revoke_static_wallet(request)
+        return _run(self._async_client.revoke_static_wallet(request))
 
-    @sync_wrapper
     def get_static_wallets(
         self,
         request: StaticWalletListRequest,
@@ -207,9 +196,8 @@ class SyncOxaPayClient:
             List of static wallets
 
         """
-        return self._async_client.get_static_wallets(request)
+        return _run(self._async_client.get_static_wallets(request))
 
-    @sync_wrapper
     def get_payment_info(self, track_id: str | int) -> PaymentInfoResponse:
         """Get information about a specific payment.
 
@@ -220,9 +208,8 @@ class SyncOxaPayClient:
             Payment information
 
         """
-        return self._async_client.get_payment_info(track_id)
+        return _run(self._async_client.get_payment_info(track_id))
 
-    @sync_wrapper
     def get_payment_history(
         self,
         request: PaymentHistoryRequest,
@@ -236,9 +223,23 @@ class SyncOxaPayClient:
             Payment history
 
         """
-        return self._async_client.get_payment_history(request)
+        return _run(self._async_client.get_payment_history(request))
 
-    @sync_wrapper
+    def get_payment_stats(
+        self,
+        request: PaymentStatsRequest,
+    ) -> PaymentStatsResponse:
+        """Get aggregated payment statistics grouped by pay currency.
+
+        Args:
+            request: Statistics filter parameters
+
+        Returns:
+            Payment statistics
+
+        """
+        return _run(self._async_client.get_payment_stats(request))
+
     def get_accepted_coins(self) -> AcceptedCoinsResponse:
         """Get accepted coins.
 
@@ -246,11 +247,10 @@ class SyncOxaPayClient:
             List of accepted coins
 
         """
-        return self._async_client.get_accepted_coins()
+        return _run(self._async_client.get_accepted_coins())
 
     # Payout API Methods
 
-    @sync_wrapper
     def create_payout(self, request: CreatePayoutRequest) -> CreatePayoutResponse:
         """Create a new payout.
 
@@ -261,9 +261,8 @@ class SyncOxaPayClient:
             Payout creation response with tracking ID
 
         """
-        return self._async_client.create_payout(request)
+        return _run(self._async_client.create_payout(request))
 
-    @sync_wrapper
     def get_payout_info(self, track_id: str | int) -> PayoutInfoResponse:
         """Get information about a specific payout.
 
@@ -274,9 +273,8 @@ class SyncOxaPayClient:
             Payout information
 
         """
-        return self._async_client.get_payout_info(track_id)
+        return _run(self._async_client.get_payout_info(track_id))
 
-    @sync_wrapper
     def get_payout_history(
         self,
         request: PayoutHistoryRequest,
@@ -290,24 +288,10 @@ class SyncOxaPayClient:
             Payout history with pagination info
 
         """
-        return self._async_client.get_payout_history(request)
-
-    @sync_wrapper
-    def get_payout_balance(self, currency: str | None = None) -> AccountBalanceResponse:
-        """Get payout account balance.
-
-        Args:
-            currency: Specific currency to get balance for (optional)
-
-        Returns:
-            Account balance information
-
-        """
-        return self._async_client.get_payout_balance(currency)
+        return _run(self._async_client.get_payout_history(request))
 
     # General/Swap API Methods
 
-    @sync_wrapper
     def get_account_balance(
         self,
         currency: str | None = None,
@@ -321,9 +305,8 @@ class SyncOxaPayClient:
             Account balance information
 
         """
-        return self._async_client.get_account_balance(currency)
+        return _run(self._async_client.get_account_balance(currency))
 
-    @sync_wrapper
     def get_swap_rate(
         self,
         request: SwapRateRequest,
@@ -337,9 +320,8 @@ class SyncOxaPayClient:
             Swap rate information
 
         """
-        return self._async_client.get_swap_rate(request)
+        return _run(self._async_client.get_swap_rate(request))
 
-    @sync_wrapper
     def calculate_swap(
         self,
         request: SwapCalculateRequest,
@@ -353,9 +335,8 @@ class SyncOxaPayClient:
             Swap calculation result
 
         """
-        return self._async_client.calculate_swap(request)
+        return _run(self._async_client.calculate_swap(request))
 
-    @sync_wrapper
     def get_swap_pairs(self) -> SwapPairsResponse:
         """Get available swap pairs.
 
@@ -363,9 +344,8 @@ class SyncOxaPayClient:
             List of available swap pairs
 
         """
-        return self._async_client.get_swap_pairs()
+        return _run(self._async_client.get_swap_pairs())
 
-    @sync_wrapper
     def create_swap_request(
         self,
         request: SwapRequest,
@@ -379,9 +359,8 @@ class SyncOxaPayClient:
             Swap request creation response
 
         """
-        return self._async_client.create_swap_request(request)
+        return _run(self._async_client.create_swap_request(request))
 
-    @sync_wrapper
     def get_swap_history(
         self,
         request: SwapHistoryRequest,
@@ -395,11 +374,10 @@ class SyncOxaPayClient:
             Swap history with pagination info
 
         """
-        return self._async_client.get_swap_history(request)
+        return _run(self._async_client.get_swap_history(request))
 
     # System/Common API Methods
 
-    @sync_wrapper
     def get_prices(self) -> PriceResponse:
         """Get current prices of all supported cryptocurrencies.
 
@@ -407,9 +385,8 @@ class SyncOxaPayClient:
             Current prices information
 
         """
-        return self._async_client.get_prices()
+        return _run(self._async_client.get_prices())
 
-    @sync_wrapper
     def get_supported_currencies(self) -> SupportedCurrenciesResponse:
         """Get a list of supported currencies.
 
@@ -417,9 +394,8 @@ class SyncOxaPayClient:
             List of supported currencies with network details
 
         """
-        return self._async_client.get_supported_currencies()
+        return _run(self._async_client.get_supported_currencies())
 
-    @sync_wrapper
     def get_supported_fiats(self) -> SupportedFiatsResponse:
         """Get a list of supported fiat currencies.
 
@@ -427,9 +403,8 @@ class SyncOxaPayClient:
             List of supported fiat currencies
 
         """
-        return self._async_client.get_supported_fiats()
+        return _run(self._async_client.get_supported_fiats())
 
-    @sync_wrapper
     def get_networks(self) -> NetworksResponse:
         """Get a list of supported blockchain networks.
 
@@ -437,9 +412,8 @@ class SyncOxaPayClient:
             List of supported networks
 
         """
-        return self._async_client.get_networks()
+        return _run(self._async_client.get_networks())
 
-    @sync_wrapper
     def check_system_status(self) -> str:
         """Check if the OxaPay API is operational.
 
@@ -447,7 +421,7 @@ class SyncOxaPayClient:
             Status message (usually "OK")
 
         """
-        return self._async_client.check_system_status()
+        return _run(self._async_client.check_system_status())
 
     def verify_webhook_signature(
         self,

@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+import pytest
+
 from oxapay.sync import SyncOxaPayClient
 
 
@@ -27,7 +29,7 @@ def test_sync_client_delegates_create_invoice(monkeypatch: Any) -> None:
     probe = SyncProbe()
     monkeypatch.setattr(client._async_client, "create_invoice", probe)
 
-    result = client.create_invoice(object())
+    result = client.create_invoice(object())  # ty: ignore[invalid-argument-type]
 
     assert result == {"ok": True}
     assert probe.calls == 1
@@ -39,3 +41,18 @@ def test_sync_client_context_manager_returns_self() -> None:
 
     with client as entered:
         assert entered is client
+
+
+def test_sync_client_inside_running_loop_fails_with_clear_message() -> None:
+    """Calling the sync client from a running loop raises a clear RuntimeError."""
+    import asyncio
+
+    from oxapay.sync import SyncOxaPayClient
+
+    client = SyncOxaPayClient(merchant_api_key="merchant-key")
+
+    async def call_inside_loop() -> None:
+        client.check_system_status()
+
+    with pytest.raises(RuntimeError, match="use OxaPayClient instead"):
+        asyncio.run(call_inside_loop())

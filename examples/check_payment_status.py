@@ -3,6 +3,8 @@ import sys
 
 from oxapay import OxaPayClient, OxaPayError
 
+MIN_ARGS = 2
+
 
 async def check_payment_status(track_id: str) -> None:
     """Example of checking a payment's status."""
@@ -34,7 +36,7 @@ async def check_payment_status(track_id: str) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
+    if len(sys.argv) < MIN_ARGS:
         print("Usage: python check_payment_status.py <track_id>")
         sys.exit(1)
 

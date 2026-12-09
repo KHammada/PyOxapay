@@ -45,8 +45,7 @@ async def handle_payment_paid(event: PaymentWebhookEvent) -> None:
     # 2. Mark the order as paid
     # 3. Trigger fulfillment process
 
-    # Example database update (pseudo-code):
-    # db.update_order(order_id=event.order_id, status="paid", payment_id=event.track_id)
+    # Update your order status here using event.order_id and event.track_id.
 
     print(f"Order {event.order_id} has been marked as paid and is being fulfilled")
 

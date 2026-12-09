@@ -11,7 +11,7 @@ from .common import BaseResponse
 T = TypeVar("T")
 
 
-def timestamp_to_datetime(value: int | str | None) -> datetime | None:
+def timestamp_to_datetime(value: int | str | None) -> datetime | str | None:
     """Convert a Unix timestamp to a datetime object."""
     if value is None:
         return None

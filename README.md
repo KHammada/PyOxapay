@@ -32,16 +32,14 @@ pip install "oxapay[webhook]"
 import asyncio
 from oxapay import OxaPayClient, CreateInvoiceRequest
 
+
 async def main():
     async with OxaPayClient(merchant_api_key="your_key") as client:
-        invoice = CreateInvoiceRequest(
-            amount=100,
-            currency="USD",
-            order_id="order_123"
-        )
+        invoice = CreateInvoiceRequest(amount=100, currency="USD", order_id="order_123")
         response = await client.create_invoice(invoice)
         print(f"Payment URL: {response.data.payment_url}")
         print(f"Track ID: {response.data.track_id}")
+
 
 asyncio.run(main())
 ```
@@ -52,9 +50,7 @@ asyncio.run(main())
 from oxapay.sync import SyncOxaPayClient, CreateInvoiceRequest
 
 client = SyncOxaPayClient(merchant_api_key="your_key")
-response = client.create_invoice(
-    CreateInvoiceRequest(amount=100, currency="USD")
-)
+response = client.create_invoice(CreateInvoiceRequest(amount=100, currency="USD"))
 print(response.data.payment_url)
 ```
 
@@ -65,11 +61,8 @@ from fastapi import FastAPI
 from oxapay.webhook import WebhookRouter, PaymentWebhookEvent
 
 app = FastAPI()
-webhook = WebhookRouter(
-    app=app,
-    merchant_api_key="your_key",
-    path="/webhook"
-)
+webhook = WebhookRouter(app=app, merchant_api_key="your_key", path="/webhook")
+
 
 @webhook.on_payment_paid
 async def handle_payment(event: PaymentWebhookEvent):

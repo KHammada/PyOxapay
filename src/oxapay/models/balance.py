@@ -14,12 +14,5 @@ class AccountBalanceRequest(BaseModel):
     )
 
 
-class BalanceInfo(BaseModel):
-    """Model for balance information."""
-
-    balance: str = Field(..., description="Balance amount")
-    symbol: str = Field(..., description="Currency symbol")
-
-
-class AccountBalanceResponse(DataResponse[dict[str, BalanceInfo]]):
+class AccountBalanceResponse(DataResponse[dict[str, float]]):
     """Response model for account balance."""

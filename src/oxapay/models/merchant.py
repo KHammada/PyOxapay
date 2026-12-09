@@ -1,16 +1,13 @@
 """Models for OxaPay Merchant API."""
 
 from enum import Enum
+from typing import Any
 
 from pydantic import BaseModel, Field
 
 from .base import OrderDirection, PaginatedResponse, ResultResponse, SortField
 from .common import (
-    AddressMixin,
-    AmountCurrencyMixin,
     DataResponse,
-    PaymentDetailsMixin,
-    TrackIdMixin,
 )
 
 
@@ -18,9 +15,9 @@ from .common import (
 class PaymentType(str, Enum):
     """Payment type enum."""
 
-    INVOICE = "Invoice"
-    WHITE_LABEL = "White-Label"
-    STATIC_WALLET = "Static Wallet"
+    INVOICE = "invoice"
+    WHITE_LABEL = "white_label"
+    STATIC_ADDRESS = "static_address"
 
 
 class PaymentStatus(str, Enum):
@@ -44,22 +41,27 @@ class CreateInvoiceRequest(BaseModel):
         None,
         description="Invoice currency",
     )
-    life_time: int | None = Field(
+    lifetime: int | None = Field(
         None,
         ge=15,
-        description="Expiration time in minutes (min 15)",
+        le=2880,
+        description="Expiration time in minutes (15-2880)",
     )
     fee_paid_by_payer: int | None = Field(
         None,
         description="Fee paid by payer (1) or merchant (0)",
     )
-    under_paid_cover: float | None = Field(
+    under_paid_coverage: float | None = Field(
         None,
         ge=0,
         le=60,
         description="Acceptable inaccuracy (0-60%)",
     )
     email: str | None = Field(None, description="Payer's email")
+    thanks_message: str | None = Field(
+        None,
+        description="Message shown to the payer after payment",
+    )
     description: str | None = Field(None, description="Order description")
     callback_url: str | None = Field(
         None,
@@ -164,7 +166,7 @@ class CreateWhiteLabelRequest(BaseModel):
         None,
         description="Redirect URL",
     )
-    under_paid_cover: float | None = Field(
+    under_paid_coverage: float | None = Field(
         None,
         ge=0,
         le=60,
@@ -174,10 +176,11 @@ class CreateWhiteLabelRequest(BaseModel):
         None,
         description="Fee paid by payer (1) or merchant (0)",
     )
-    life_time: int | None = Field(
+    lifetime: int | None = Field(
         None,
         ge=15,
-        description="Expiration time in minutes",
+        le=2880,
+        description="Expiration time in minutes (15-2880)",
     )
     auto_withdrawal: bool | None = Field(
         None,
@@ -189,24 +192,28 @@ class CreateWhiteLabelRequest(BaseModel):
     )
 
 
-class WhiteLabelData(
-    TrackIdMixin,
-    AmountCurrencyMixin,
-    PaymentDetailsMixin,
-    AddressMixin,
-    BaseModel,
-):
+class WhiteLabelData(BaseModel):
     """Data model for white-label response."""
 
+    track_id: str = Field(..., description="Payment session ID")
+    amount: float = Field(..., description="Invoice amount")
+    currency: str = Field(..., description="Invoice currency")
+    pay_amount: float = Field(..., description="Amount to pay in pay_currency")
+    pay_currency: str = Field(..., description="Payment currency")
+    network: str = Field(..., description="Blockchain network")
+    address: str = Field(..., description="Payment address")
+    memo: str | None = Field(None, description="Memo / destination tag")
+    callback_url: str | None = Field(None, description="Callback URL")
+    description: str | None = Field(None, description="Description")
+    email: str | None = Field(None, description="Payer email")
+    fee_paid_by_payer: float | None = Field(None, description="1 if payer pays fee")
+    lifetime: int | None = Field(None, description="Lifetime in minutes")
+    order_id: str | None = Field(None, description="Merchant order ID")
+    under_paid_coverage: float | None = Field(None, description="Underpay tolerance")
     rate: float = Field(..., description="Exchange rate")
-    expired_at: str = Field(
-        ..., description="Expiration time", validation_alias="expiredAt"
-    )
-    created_at: str = Field(
-        ..., description="Creation time", validation_alias="createdAt"
-    )
-    qr_code: str = Field(..., description="QR code", validation_alias="QRCode")
-    pay_link: str = Field(..., description="Payment link", validation_alias="payLink")
+    qr_code: str | None = Field(None, description="QR code URL")
+    expired_at: int = Field(..., description="Expiry (unix)")
+    date: int = Field(..., description="Creation date (unix)")
 
 
 class CreateWhiteLabelResponse(DataResponse[WhiteLabelData]):
@@ -215,37 +222,34 @@ class CreateWhiteLabelResponse(DataResponse[WhiteLabelData]):
 
 # Static wallet
 class CreateStaticWalletRequest(BaseModel):
-    """Request model for creating a static wallet."""
+    """Request model for creating a static address."""
 
-    currency: str = Field(..., description="Currency for the static address")
-    network: str | None = Field(None, description="Blockchain network")
+    network: str = Field(..., description="Blockchain network")
+    to_currency: str | None = Field(None, description="Currency to convert to")
+    auto_withdrawal: int | None = Field(
+        None,
+        ge=0,
+        le=1,
+        description="1 sends funds to your address list, 0 credits the balance",
+    )
     callback_url: str | None = Field(
         None,
         description="URL for payment notifications",
     )
     email: str | None = Field(None, description="Email address")
-    order_id: str | None = Field(
-        None,
-        description="Order ID",
-    )
+    order_id: str | None = Field(None, description="Order ID")
     description: str | None = Field(None, description="Description")
-    auto_withdrawal: bool | None = Field(
-        None,
-        description="Enable auto withdrawal",
-    )
-    sandbox: bool | None = Field(
-        None,
-        description="Enable sandbox mode",
-    )
 
 
-class StaticWalletData(AddressMixin, BaseModel):
-    """Data model for static wallet response."""
+class StaticWalletData(BaseModel):
+    """Data model for static address response."""
 
-    qr_code: str = Field(..., description="QR code", validation_alias="QRCode")
-    date: str = Field(..., description="Creation date")
+    track_id: str = Field(..., description="Track ID")
     network: str = Field(..., description="Network")
-    currency: str = Field(..., description="Currency")
+    address: str = Field(..., description="Generated address")
+    memo: str | None = Field(None, description="Memo / destination tag")
+    qr_code: str | None = Field(None, description="QR code URL")
+    date: int = Field(..., description="Creation date (unix)")
 
 
 class CreateStaticWalletResponse(DataResponse[StaticWalletData]):
@@ -262,28 +266,29 @@ class RevokeStaticWalletResponse(ResultResponse):
     """Response model for static wallet revocation."""
 
 
-class StaticWallet(AddressMixin, BaseModel):
-    """Model for static wallet information."""
+class StaticWallet(BaseModel):
+    """Model for static address information."""
 
-    currency: str = Field(..., description="Currency")
+    track_id: str = Field(..., description="Track ID")
+    address: str = Field(..., description="Address")
     network: str = Field(..., description="Blockchain network")
-    callback_url: str | None = Field(
-        None,
-        description="Callback URL",
-        validation_alias="callbackUrl",
-    )
-    auto_withdrawal: bool = Field(
-        ...,
-        description="Auto withdrawal status",
-        validation_alias="autoWithdrawal",
-    )
-    date: str = Field(..., description="Creation timestamp")
-    status: str = Field(..., description="Status")
+    callback_url: str | None = Field(None, description="Callback URL")
+    email: str | None = Field(None, description="Email")
+    order_id: str | None = Field(None, description="Order ID")
+    description: str | None = Field(None, description="Description")
+    date: int = Field(..., description="Creation date (unix)")
 
 
 class StaticWalletListRequest(BaseModel):
     """Request model for listing static wallets."""
 
+    track_id: int | None = Field(None, description="Filter by track ID")
+    network: str | None = Field(None, description="Filter by network")
+    currency: str | None = Field(None, description="Filter by currency")
+    address: str | None = Field(None, description="Filter by address")
+    have_tx: bool | None = Field(None, description="Only addresses with transactions")
+    order_id: str | None = Field(None, description="Filter by order ID")
+    email: str | None = Field(None, description="Filter by email")
     page: int | None = Field(1, ge=1, description="Page number")
     size: int | None = Field(10, ge=1, le=200, description="Records per page")
 
@@ -302,26 +307,27 @@ class PaymentInfoRequest(BaseModel):
     )
 
 
-class PaymentData(
-    TrackIdMixin,
-    AmountCurrencyMixin,
-    PaymentDetailsMixin,
-    AddressMixin,
-    BaseModel,
-):
+class PaymentData(BaseModel):
     """Data model for payment information."""
 
-    # Note: PaymentDetailsMixin has pay_amount, pay_currency, network.
-    # PaymentData also has fee, status, tx_hash, etc.
-
-    fee: float = Field(..., description="Fee amount")
-    status: str = Field(..., description="Payment status")
-    tx_hash: str | None = Field(None, description="Transaction hash")
-    description: str | None = Field(None, description="Description")
-    internal: bool = Field(..., description="Internal transaction flag")
-    memo: str | None = Field(None, description="Memo")
-    date: str = Field(..., description="Date timestamp")
+    track_id: str = Field(..., description="Payment session ID")
     type: str | None = Field(None, description="Payment type")
+    amount: float = Field(..., description="Invoice amount")
+    currency: str = Field(..., description="Invoice currency")
+    status: str = Field(..., description="Payment status")
+    mixed_payment: bool | None = Field(None, description="Mixed payment flag")
+    callback_url: str | None = Field(None, description="Callback URL")
+    description: str | None = Field(None, description="Description")
+    email: str | None = Field(None, description="Payer email")
+    fee_paid_by_payer: float | None = Field(None, description="1 if payer pays fee")
+    lifetime: int | None = Field(None, description="Lifetime in minutes")
+    order_id: str | None = Field(None, description="Merchant order ID")
+    under_paid_coverageage: float | None = Field(None, description="Underpay tolerance")
+    return_url: str | None = Field(None, description="Return URL")
+    thanks_message: str | None = Field(None, description="Thanks message")
+    expired_at: int | None = Field(None, description="Expiry (unix)")
+    date: int = Field(..., description="Creation date (unix)")
+    txs: list[dict[str, Any]] = Field(default_factory=list, description="Transactions")
 
 
 class PaymentInfoResponse(DataResponse[PaymentData]):
@@ -332,6 +338,9 @@ class PaymentInfoResponse(DataResponse[PaymentData]):
 class PaymentHistoryRequest(BaseModel):
     """Request model for getting payment history."""
 
+    track_id: int | None = Field(None, description="Filter by track ID")
+    pay_currency: str | None = Field(None, description="Filter by pay currency")
+    address: str | None = Field(None, description="Filter by address")
     status: str | None = Field(None, description="Filter by status")
     type: str | None = Field(None, description="Filter by payment type")
     currency: str | None = Field(None, description="Filter by currency")
@@ -356,19 +365,42 @@ class PaymentHistoryResponse(PaginatedResponse[PaymentData]):
     """Response model for payment history."""
 
 
+# Payment statistics
+class PaymentStatsRequest(BaseModel):
+    """Request model for aggregated payment statistics."""
+
+    type: str | None = Field(
+        None,
+        description="Filter by type: invoice, white_label or static_address",
+    )
+    network: str | None = Field(None, description="Filter by network")
+    pay_currency: str | None = Field(None, description="Filter by pay currency")
+    from_date: int | None = Field(None, description="Start date (unix)")
+    to_date: int | None = Field(None, description="End date (unix)")
+
+
+class PaymentStat(BaseModel):
+    """Aggregated payments for one pay currency."""
+
+    pay_currency: str = Field(..., description="Cryptocurrency symbol")
+    total: int = Field(..., description="Number of payments")
+    received_amount: str = Field(..., description="Total received, decimal string")
+
+
+class PaymentStatsResponse(PaginatedResponse[PaymentStat]):
+    """Response model for payment statistics."""
+
+
 # Accepted coins
 class AcceptedCoinsRequest(BaseModel):
     """Request model for getting accepted coins."""
 
 
-class AcceptedCoin(BaseModel):
-    """Model for accepted coin."""
+class AcceptedCoinsData(BaseModel):
+    """Accepted currency symbols."""
 
-    symbol: str = Field(..., description="Currency symbol")
-    network: str = Field(..., description="Network")
-    min_amount: float = Field(..., description="Minimum amount")
-    max_amount: float = Field(..., description="Maximum amount")
+    currencies: list[str] = Field(..., validation_alias="list")
 
 
-class AcceptedCoinsResponse(DataResponse[list[AcceptedCoin]]):
+class AcceptedCoinsResponse(DataResponse[AcceptedCoinsData]):
     """Response model for accepted coins."""

@@ -11,9 +11,9 @@ from .common import DataResponse, TrackIdMixin
 class SwapType(str, Enum):
     """Swap type enum."""
 
-    AUTO_CONVERT = "autoConvert"
-    MANUAL_SWAP = "manualSwap"
-    SWAP_BY_API = "swapByApi"
+    AUTO_CONVERT = "auto_convert"
+    MANUAL_SWAP = "manual"
+    SWAP_BY_API = "swap_by_api"
 
 
 class SwapPair(BaseModel):
@@ -21,22 +21,25 @@ class SwapPair(BaseModel):
 
     from_currency: str = Field(
         ...,
-        validation_alias="fromCurrency",
         description="Source currency symbol",
     )
     to_currency: str = Field(
         ...,
-        validation_alias="toCurrency",
         description="Target currency symbol",
     )
     min_amount: float = Field(
         ...,
-        validation_alias="minAmount",
         description="Minimum conversion amount",
     )
 
 
-class SwapPairsResponse(DataResponse[list[SwapPair]]):
+class SwapPairsData(BaseModel):
+    """Swap pairs list."""
+
+    pairs: list[SwapPair] = Field(..., validation_alias="list")
+
+
+class SwapPairsResponse(DataResponse[SwapPairsData]):
     """Response model for swap pairs."""
 
 
@@ -82,11 +85,7 @@ class SwapCalculateData(BaseModel):
 
     rate: float = Field(..., description="Swap rate")
     amount: float = Field(..., description="Input amount")
-    to_amount: float = Field(
-        ...,
-        validation_alias="to_amount",
-        description="Resulting amount",
-    )
+    to_amount: float = Field(..., description="Resulting amount")
 
 
 class SwapCalculateResponse(DataResponse[SwapCalculateData]):
@@ -114,24 +113,20 @@ class SwapData(TrackIdMixin, BaseModel):
     amount: float | None = Field(None, description="Input amount")
     from_currency: str = Field(
         ...,
-        validation_alias="fromCurrency",
         description="Source currency",
     )
     to_currency: str = Field(
         ...,
-        validation_alias="toCurrency",
         description="Target currency",
     )
     to_amount: float | None = Field(
         None,
-        validation_alias="toAmount",
         description="Resulting amount",
     )
     rate: float | None = Field(None, description="Swap rate")
-    date: str = Field(..., description="Swap timestamp")
+    date: int = Field(..., description="Swap timestamp (unix)")
     from_amount: float | None = Field(
         None,
-        validation_alias="fromAmount",
         description="Input amount alias",
     )
 
