@@ -38,7 +38,8 @@ async def handle_payment_paid(event: PaymentWebhookEvent) -> None:
     """Handle completed payments."""
     print(f"Payment {event.track_id} has been completed!")
     print(f"Amount: {event.price} {event.currency}")
-    print(f"Paid with: {event.pay_amount} {event.pay_currency}")
+    for tx in event.txs or []:
+        print(f"Paid with: {tx.received_amount} {tx.currency} on {tx.network}")
 
     # Here you would typically:
     # 1. Verify the payment matches an order in your system

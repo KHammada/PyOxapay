@@ -2,7 +2,7 @@
 
 [![PyPI version](https://badge.fury.io/py/oxapay.svg)](https://badge.fury.io/py/oxapay)
 [![Python Version](https://img.shields.io/pypi/v/oxapay)](https://pypi.org/project/oxapay/)
-[![License](https://img.shields.io/pypi/l/oxapay)](https://codeberg.org/TheKaram/PyOxapay/src/branch/main/LICENSE)
+[![License](https://img.shields.io/pypi/l/oxapay)](https://github.com/KHammada/PyOxapay/blob/main/LICENSE)
 
 A fully-typed Python client for the [OxaPay](https://oxapay.com/) cryptocurrency payment gateway v1 API.
 
@@ -71,10 +71,22 @@ async def handle_payment(event: PaymentWebhookEvent):
 
 ## API Coverage
 
-- **Merchant**: Invoices, white-label, static wallets, payment info
-- **Payout**: Send crypto, track payouts, balances
-- **Swap**: Exchange rates, swap requests
-- **System**: Prices, currencies, networks, status
+- **Payment** (merchant key): invoices, white-label, static addresses, payment info, history, statistics, accepted currencies
+- **Payout** (payout key): create payouts, payout info and history
+- **Swap** (general key): pairs, rate, calculate, swap request and history; account balance
+- **Common**: prices, currencies, fiats, networks, system status
+
+API keys are sent as request headers (`merchant_api_key`, `payout_api_key`, `general_api_key`).
+Failed requests raise `OxaPayError` with the HTTP or API status code.
+
+## Development
+
+```bash
+uv sync --extra dev --extra webhook
+uv run ruff check . && uv run ruff format --check .
+uv run ty check
+uv run pytest
+```
 
 ## Examples
 

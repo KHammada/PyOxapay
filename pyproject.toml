@@ -64,4 +64,4 @@ fixable = ["ALL"]
 python-version = "3.10"
 
 [tool.ty.src]
-include = ["src", "tests"]
+include = ["src", "tests", "examples"]
